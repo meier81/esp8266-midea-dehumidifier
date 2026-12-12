@@ -43,6 +43,16 @@ char MQTT_TOPIC_AUTOCONF_FAN[128];
 char MQTT_TOPIC_AUTOCONF_HUMIDIFIER[128];
 
 bool shouldSaveConfig = false;
+bool restartRequested = false;
+bool mqttReconnectRequested = false;
+unsigned long restartAt = 0;
+unsigned long uptimeLast = 0;
+unsigned long uptimeTotal = 0;
+unsigned long uptimeRemainder = 0;
+bool saveConfig();
+void setupWebServer();
+void requestRestart();
+unsigned long uptimeSeconds();
 
 void saveConfigCallback () {
   shouldSaveConfig = true;
@@ -81,7 +91,7 @@ void setup() {
   setupWebServer();
   setupOTA();
 
-  mqttClient.setServer(mqtt_server, 1883);
+  mqttClient.setServer(mqtt_server, mqtt_port);
   mqttClient.setKeepAlive(10);
   mqttClient.setBufferSize(2048);
   mqttClient.setCallback(mqttCallback);
@@ -98,12 +108,6 @@ void setupOTA() {
   ArduinoOTA.begin();
 }
 
-bool restartRequested = false;
-bool mqttReconnectRequested = false;
-unsigned long restartAt = 0;
-unsigned long uptimeLast = 0;
-unsigned long uptimeTotal = 0;
-unsigned long uptimeRemainder = 0;
 
 unsigned long uptimeSeconds() {
   unsigned long now = millis();
