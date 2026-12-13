@@ -1,3 +1,4 @@
+extern const char* configSaveError;
 String htmlEscape(const String &value) {
   String out;
   for (unsigned int i = 0; i < value.length(); i++) {
@@ -16,54 +17,17 @@ String htmlEscape(const String &value) {
 void setupWebServer() {
   webServer.on("/", HTTP_GET, []() {
     String html;
-    html.reserve(4000);
-
-    html += F("<!DOCTYPE html><html><head>");
-    html += F("<meta charset='utf-8'>");
-    html += F("<meta name='viewport' content='width=device-width,initial-scale=1'>");
-    html += F("<title>Midea Dehumidifier</title>");
-    html += F("<style>");
-    html += F("body{font-family:Arial,sans-serif;max-width:600px;margin:30px auto;padding:0 15px;}");
-    html += F("input{width:100%;box-sizing:border-box;padding:8px;margin:5px 0 15px;}");
-    html += F("button{padding:10px 20px;}");
-    html += F(".status{background:#eee;padding:15px;margin-bottom:20px;}");
-    html += F("body{background:#f4f6f8;color:#233044;} .status,form{background:white;border-radius:8px;padding:15px;margin-bottom:15px;} button{cursor:pointer;} </style></head><body>");
-
-    html += F("<h2>Midea Dehumidifier</h2>");
-
-    html += F("<div class='status'>");
-    html += F("<b>Hostname:</b> ");
-    html += identifier;
-    html += F("<br><b>Firmware:</b> ");
+    html.reserve(6500);
+    html += F(R"HTML(<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Comfee / Midea</title><style>
+*{box-sizing:border-box}body{font:16px system-ui,Arial,sans-serif;background:#eef2f6;color:#233044;max-width:680px;margin:20px auto;padding:0 12px}h1{font-size:25px;margin-bottom:4px}h2{font-size:19px;margin:0 0 15px}section,form{background:white;border-radius:12px;padding:18px;margin:14px 0}dl{margin:0}dl div{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px solid #eef2f6}dt{color:#536174}dd{margin:0;text-align:right;overflow-wrap:anywhere}.tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}.tile{background:#edf4fa;border-radius:8px;padding:12px}.tile strong{display:block;font-size:30px;color:#1768a5}input{width:100%;padding:10px;margin:5px 0 15px;border:1px solid #aab5c2;border-radius:6px;font:inherit}button{width:100%;padding:12px;border:0;border-radius:7px;background:#2563ab;color:white;font:inherit;cursor:pointer}.restart{background:#a65a17}.muted{color:#536174;font-size:13px}form.system{padding:0;margin:10px 0}
+</style></head><body><h1>Comfee / Midea Entfeuchter</h1><div class="muted">)HTML");
+    html += htmlEscape(identifier);
+    html += F(R"HTML(</div><section><h2>Gerätestatus</h2><div class="tiles"><div class="tile">Ist-Feuchte<strong id="humidity">–</strong></div><div class="tile">Soll-Feuchte<strong id="target">–</strong></div></div><dl><div><dt>Betriebszustand</dt><dd id="power">–</dd></div><div><dt>Betriebsmodus</dt><dd id="mode">–</dd></div><div><dt>Lüfterstufe</dt><dd id="fan">–</dd></div><div><dt>Fehlercode</dt><dd id="error">–</dd></div></dl></section><section><h2>Systeminformationen</h2><dl><div><dt>Firmware</dt><dd>)HTML");
     html += FIRMWARE_VERSION;
-    html += F("<br><b>WLAN:</b> ");
-    html += htmlEscape(WiFi.SSID());
-    html += F("<br><b>IP:</b> ");
-    html += WiFi.localIP().toString();
-    html += F("<br><b>RSSI:</b> ");
-    html += String(WiFi.RSSI());
-    html += F(" dBm<br><b>MQTT:</b> ");
-    html += mqttClient.connected() ? F("verbunden") : F("nicht verbunden");
-    html += F("<br><b>MAC:</b> ");
+    html += F("</dd></div><div><dt>MAC-Adresse</dt><dd>");
     html += WiFi.macAddress();
-    html += F("<br><b>Laufzeit:</b> ");
-    html += getUptimeString(uptimeSeconds());
-    html += F("<br><b>Freier Heap:</b> ");
-    html += String(ESP.getFreeHeap());
-    html += F(" Bytes<br><b>Freier OTA-Speicher:</b> ");
-    html += String(ESP.getFreeSketchSpace());
-    html += F(" Bytes</div>");
-    html += F("<div class='status' id='live'><b>Entfeuchter:</b> ");
-    html += state.powerOn ? F("Ein") : F("Aus");
-    html += F("<br><b>Feuchte:</b> ");
-    html += String(state.currentHumidity);
-    html += F(" %<br><b>Sollwert:</b> ");
-    html += String(state.humiditySetpoint);
-    html += F(" %<br><b>Fehlercode:</b> ");
-    html += String(state.errorCode);
-    html += F("</div>");
-
-    html += F("<form method='POST' action='/save'>");
+    html += F(R"HTML(</dd></div><div><dt>IP-Adresse</dt><dd id="ip">–</dd></div><div><dt>WLAN</dt><dd id="ssid">–</dd></div><div><dt>Signalstärke</dt><dd id="rssi">–</dd></div><div><dt>MQTT</dt><dd id="mqtt">–</dd></div><div><dt>Laufzeit</dt><dd id="uptime">–</dd></div><div><dt>Freier Heap</dt><dd id="heap">–</dd></div><div><dt>Freier OTA-Speicher</dt><dd id="ota">–</dd></div></dl></section>)HTML");
+    html += F("<form method='POST' action='/save'><h2>MQTT-Konfiguration</h2>");
 
     html += F("<label>MQTT Server</label>");
     html += F("<input name='mqtt_server' value='");
@@ -85,25 +49,32 @@ void setupWebServer() {
     html += F("<button type='submit'>Speichern</button>");
     html += F("</form>");
 
-    html += F("<form method='POST' action='/restart' onsubmit=\"return confirm('ESP neu starten?')\"><button>ESP neu starten</button></form>");
-    html += F("<form method='POST' action='/reconnect'><button>MQTT neu verbinden</button></form>");
-    html += F("<script>setInterval(function(){fetch('/status',{cache:'no-store'}).then(function(r){if(!r.ok)throw Error();return r.json()}).then(function(s){document.getElementById('live').textContent='Entfeuchter: '+s.power+' | Feuchte: '+s.humidity+' % | Soll: '+s.target+' % | Modus: '+s.mode+' | Luefter: '+s.fan+' | Fehler: '+s.error+' | MQTT: '+s.mqtt+' | Laufzeit: '+s.uptime+' | RSSI: '+s.rssi+' dBm | Heap: '+s.heap+' Bytes'}).catch(function(){})},5000);</script></body></html>");
+    html += F("<form method='POST' class='system' action='/restart' onsubmit=\"return confirm('ESP neu starten?')\"><button class='restart'>ESP neu starten</button></form>");
+    html += F("<form method='POST' class='system' action='/reconnect'><button>MQTT neu verbinden</button></form>");
+    html += F(R"HTML(<p class="muted" id="poll">Status wird geladen …</p><script>
+function put(k,v){document.getElementById(k).textContent=v}
+async function refresh(){try{const r=await fetch('/status',{cache:'no-store'});if(!r.ok)throw Error();const s=await r.json();['power','mode','fan','error','mqtt','uptime','ip','ssid'].forEach(k=>put(k,s[k]));put('humidity',s.humidity+' %');put('target',s.target+' %');put('rssi',s.rssi+' dBm');['heap','ota'].forEach(k=>put(k,(s[k]/1024).toFixed(1)+' KiB ('+s[k]+' B)'));put('poll','Automatische Aktualisierung alle 5 Sekunden');}catch(e){put('poll','Status nicht erreichbar – Werte möglicherweise veraltet');}finally{setTimeout(refresh,5000)}}refresh();
+</script></body></html>)HTML");
+
 
     webServer.send(200, "text/html; charset=utf-8", html);
   });
 
   webServer.on("/status", HTTP_GET, []() {
-    DynamicJsonDocument doc(512);
+    DynamicJsonDocument doc(768);
     doc["power"] = state.powerOn ? "Ein" : "Aus";
     doc["humidity"] = state.currentHumidity;
     doc["target"] = state.humiditySetpoint;
-    doc["mode"] = state.mode == setpoint ? "Sollwert" : state.mode == continuous ? "Dauerbetrieb" : state.mode == smart ? "Smart" : state.mode == clothesDrying ? "Waeschetrocknung" : "Unbekannt";
+    doc["mode"] = state.mode == setpoint ? "Sollwert" : state.mode == continuous ? "Dauerbetrieb" : state.mode == smart ? "Smart" : state.mode == clothesDrying ? "Wäschetrocknung" : "Unbekannt";
     doc["fan"] = state.fanSpeed == low ? "Niedrig" : state.fanSpeed == medium ? "Mittel" : state.fanSpeed == high ? "Hoch" : "Unbekannt";
     doc["error"] = state.errorCode;
     doc["mqtt"] = mqttClient.connected() ? "verbunden" : "getrennt";
     doc["uptime"] = getUptimeString(uptimeSeconds());
     doc["rssi"] = WiFi.RSSI();
     doc["heap"] = ESP.getFreeHeap();
+    doc["ota"] = ESP.getFreeSketchSpace();
+    doc["ip"] = WiFi.localIP().toString();
+    doc["ssid"] = WiFi.SSID();
     String body;
     serializeJson(doc, body);
     webServer.sendHeader("Cache-Control", "no-store");
@@ -147,7 +118,7 @@ void setupWebServer() {
       memcpy(username, oldUser, sizeof(username));
       memcpy(password, oldPassword, sizeof(password));
       mqtt_port = oldPort;
-      webServer.send(500, "text/plain", "Konfiguration konnte nicht gespeichert werden");
+      webServer.send(500, "text/plain; charset=utf-8", String("Konfiguration konnte nicht gespeichert werden: ") + configSaveError);
       return;
     }
 
