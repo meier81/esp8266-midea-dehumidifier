@@ -18,15 +18,15 @@ void setupWebServer() {
   webServer.on("/", HTTP_GET, []() {
     String html;
     html.reserve(6500);
-    html += F(R"HTML(<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Comfee / Midea</title><style>
-*{box-sizing:border-box}body{font:16px system-ui,Arial,sans-serif;background:#eef2f6;color:#233044;max-width:680px;margin:20px auto;padding:0 12px}h1{font-size:25px;margin-bottom:4px}h2{font-size:19px;margin:0 0 15px}section,form{background:white;border-radius:12px;padding:18px;margin:14px 0}dl{margin:0}dl div{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px solid #eef2f6}dt{color:#536174}dd{margin:0;text-align:right;overflow-wrap:anywhere}.tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}.tile{background:#edf4fa;border-radius:8px;padding:12px}.tile strong{display:block;font-size:30px;color:#1768a5}input{width:100%;padding:10px;margin:5px 0 15px;border:1px solid #aab5c2;border-radius:6px;font:inherit}button{width:100%;padding:12px;border:0;border-radius:7px;background:#2563ab;color:white;font:inherit;cursor:pointer}.restart{background:#a65a17}.muted{color:#536174;font-size:13px}form.system{padding:0;margin:10px 0}
-</style></head><body><h1>Comfee / Midea Entfeuchter</h1><div class="muted">)HTML");
+    html += F("<!DOCTYPE html><html lang=\"de\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Comfee / Midea</title><style>\n"
+      "*{box-sizing:border-box}body{font:16px system-ui,Arial,sans-serif;background:#eef2f6;color:#233044;max-width:680px;margin:20px auto;padding:0 12px}h1{font-size:25px;margin-bottom:4px}h2{font-size:19px;margin:0 0 15px}section,form{background:white;border-radius:12px;padding:18px;margin:14px 0}dl{margin:0}dl div{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px solid #eef2f6}dt{color:#536174}dd{margin:0;text-align:right;overflow-wrap:anywhere}.tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}.tile{background:#edf4fa;border-radius:8px;padding:12px}.tile strong{display:block;font-size:30px;color:#1768a5}input{width:100%;padding:10px;margin:5px 0 15px;border:1px solid #aab5c2;border-radius:6px;font:inherit}button{width:100%;padding:12px;border:0;border-radius:7px;background:#2563ab;color:white;font:inherit;cursor:pointer}.restart{background:#a65a17}.muted{color:#536174;font-size:13px}form.system{padding:0;margin:10px 0}\n"
+      "</style></head><body><h1>Comfee / Midea Entfeuchter</h1><div class=\"muted\">");
     html += htmlEscape(identifier);
-    html += F(R"HTML(</div><section><h2>Gerätestatus</h2><div class="tiles"><div class="tile">Ist-Feuchte<strong id="humidity">–</strong></div><div class="tile">Soll-Feuchte<strong id="target">–</strong></div></div><dl><div><dt>Betriebszustand</dt><dd id="power">–</dd></div><div><dt>Betriebsmodus</dt><dd id="mode">–</dd></div><div><dt>Lüfterstufe</dt><dd id="fan">–</dd></div><div><dt>Fehlercode</dt><dd id="error">–</dd></div></dl></section><section><h2>Systeminformationen</h2><dl><div><dt>Firmware</dt><dd>)HTML");
+    html += F("</div><section><h2>Gerätestatus</h2><div class=\"tiles\"><div class=\"tile\">Ist-Feuchte<strong id=\"humidity\">–</strong></div><div class=\"tile\">Soll-Feuchte<strong id=\"target\">–</strong></div></div><dl><div><dt>Betriebszustand</dt><dd id=\"power\">–</dd></div><div><dt>Betriebsmodus</dt><dd id=\"mode\">–</dd></div><div><dt>Lüfterstufe</dt><dd id=\"fan\">–</dd></div><div><dt>Fehlercode</dt><dd id=\"error\">–</dd></div></dl></section><section><h2>Systeminformationen</h2><dl><div><dt>Firmware</dt><dd>");
     html += FIRMWARE_VERSION;
     html += F("</dd></div><div><dt>MAC-Adresse</dt><dd>");
     html += WiFi.macAddress();
-    html += F(R"HTML(</dd></div><div><dt>IP-Adresse</dt><dd id="ip">–</dd></div><div><dt>WLAN</dt><dd id="ssid">–</dd></div><div><dt>Signalstärke</dt><dd id="rssi">–</dd></div><div><dt>MQTT</dt><dd id="mqtt">–</dd></div><div><dt>Laufzeit</dt><dd id="uptime">–</dd></div><div><dt>Freier Heap</dt><dd id="heap">–</dd></div><div><dt>Freier OTA-Speicher</dt><dd id="ota">–</dd></div></dl></section>)HTML");
+    html += F("</dd></div><div><dt>IP-Adresse</dt><dd id=\"ip\">–</dd></div><div><dt>WLAN</dt><dd id=\"ssid\">–</dd></div><div><dt>Signalstärke</dt><dd id=\"rssi\">–</dd></div><div><dt>MQTT</dt><dd id=\"mqtt\">–</dd></div><div><dt>Laufzeit</dt><dd id=\"uptime\">–</dd></div><div><dt>Freier Heap</dt><dd id=\"heap\">–</dd></div><div><dt>Freier OTA-Speicher</dt><dd id=\"ota\">–</dd></div></dl></section>");
     html += F("<form method='POST' action='/save'><h2>MQTT-Konfiguration</h2>");
 
     html += F("<label>MQTT Server</label>");
@@ -51,10 +51,10 @@ void setupWebServer() {
 
     html += F("<form method='POST' class='system' action='/restart' onsubmit=\"return confirm('ESP neu starten?')\"><button class='restart'>ESP neu starten</button></form>");
     html += F("<form method='POST' class='system' action='/reconnect'><button>MQTT neu verbinden</button></form>");
-    html += F(R"HTML(<p class="muted" id="poll">Status wird geladen …</p><script>
-function put(k,v){document.getElementById(k).textContent=v}
-async function refresh(){try{const r=await fetch('/status',{cache:'no-store'});if(!r.ok)throw Error();const s=await r.json();['power','mode','fan','error','mqtt','uptime','ip','ssid'].forEach(k=>put(k,s[k]));put('humidity',s.humidity+' %');put('target',s.target+' %');put('rssi',s.rssi+' dBm');['heap','ota'].forEach(k=>put(k,(s[k]/1024).toFixed(1)+' KiB ('+s[k]+' B)'));put('poll','Automatische Aktualisierung alle 5 Sekunden');}catch(e){put('poll','Status nicht erreichbar – Werte möglicherweise veraltet');}finally{setTimeout(refresh,5000)}}refresh();
-</script></body></html>)HTML");
+    html += F("<p class=\"muted\" id=\"poll\">Status wird geladen …</p><script>\n"
+      "function put(k,v){document.getElementById(k).textContent=v}\n"
+      "async function refresh(){try{const r=await fetch('/status',{cache:'no-store'});if(!r.ok)throw Error();const s=await r.json();['power','mode','fan','error','mqtt','uptime','ip','ssid'].forEach(k=>put(k,s[k]));put('humidity',s.humidity+' %');put('target',s.target+' %');put('rssi',s.rssi+' dBm');['heap','ota'].forEach(k=>put(k,(s[k]/1024).toFixed(1)+' KiB ('+s[k]+' B)'));put('poll','Automatische Aktualisierung alle 5 Sekunden');}catch(e){put('poll','Status nicht erreichbar – Werte möglicherweise veraltet');}finally{setTimeout(refresh,5000)}}refresh();\n"
+      "</script></body></html>");
 
 
     webServer.send(200, "text/html; charset=utf-8", html);
