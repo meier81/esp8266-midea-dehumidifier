@@ -1,16 +1,42 @@
-void saveConfig() {
+const char* configSaveError = "";
+bool saveConfig() {
+  configSaveError = "Temporäre Datei konnte nicht geöffnet werden";
   DynamicJsonDocument json(512);
   json["mqtt_server"] = mqtt_server;
   json["username"] = username;
+  json["mqtt_port"] = mqtt_port;
   json["password"] = password;
 
-  File configFile = SPIFFS.open("/config.json", "w");
+  File configFile = SPIFFS.open("/config.tmp", "w");
   if (!configFile) {
-    return;
+    return false;
   }
 
-  serializeJson(json, configFile);
+  size_t written = serializeJson(json, configFile);
   configFile.close();
+  if (written != measureJson(json)) {
+    configSaveError = "Temporäre Datei unvollständig";
+    SPIFFS.remove("/config.tmp");
+    return false;
+  }
+  if (SPIFFS.exists("/config.json")) {
+    if (SPIFFS.exists("/config.bak") && !SPIFFS.remove("/config.bak")) {
+      configSaveError = "Alte Sicherung konnte nicht entfernt werden";
+      return false;
+    }
+    if (!SPIFFS.rename("/config.json", "/config.bak")) {
+      configSaveError = "Konfiguration konnte nicht gesichert werden";
+      return false;
+    }
+  }
+  if (!SPIFFS.rename("/config.tmp", "/config.json")) {
+    configSaveError = "Neue Konfiguration konnte nicht übernommen werden";
+    if (SPIFFS.exists("/config.bak") && !SPIFFS.rename("/config.bak", "/config.json"))
+      configSaveError = "Übernahme fehlgeschlagen; Sicherung bleibt erhalten";
+    return false;
+  }
+  configSaveError = "";
+  return true;
 }
 
 void loadConfig() {
@@ -18,11 +44,7 @@ void loadConfig() {
     return;
   }
 
-  if (!SPIFFS.exists("/config.json")) {
-    return;
-  }
-
-  File configFile = SPIFFS.open("/config.json", "r");
+  File configFile = SPIFFS.open(SPIFFS.exists("/config.json") ? "/config.json" : "/config.bak", "r");
   if (!configFile) {
     return;
   }
@@ -32,8 +54,16 @@ void loadConfig() {
   configFile.close();
 
   if (error) {
-    return;
+    configFile = SPIFFS.open("/config.bak", "r");
+    if (!configFile) return;
+    json.clear();
+    error = deserializeJson(json, configFile);
+    configFile.close();
+    if (error) return;
   }
+
+  unsigned long savedPort = json["mqtt_port"] | 1883UL;
+  mqtt_port = (savedPort > 0 && savedPort <= 65535) ? savedPort : 1883;
 
   const char* savedMqttServer = json["mqtt_server"];
   const char* savedUsername   = json["username"];

@@ -104,13 +104,23 @@ Simply connect to the AP with your phone, tap the "Login required"-notification 
 If for any reason you require to reconfigure everything, you can simply push and the WiFi button of your Dehumidifier for three seconds.
 This also deletes the config and opens up the initial configuration Access Point again.
 
+### Local web interface (2026.11.0)
+
+Open the ESP's IP address in a browser on your local network. The German-language interface displays appliance status, humidity, WiFi, MQTT, uptime and memory information, refreshed every five seconds.
+
+MQTT server, port (default 1883), username and password can be changed without resetting WiFi. Leave the password field empty to retain the existing password. Saving creates a configuration backup and restarts the ESP. The System section provides MQTT reconnect and ESP restart; the browser returns automatically when the ESP is reachable again.
+
+The web interface has no authentication or HTTPS. Use it only on a trusted local network and do not expose it to the internet. Firmware updates remain available via ArduinoOTA; browser-based firmware upload is not included.
+
+For PlatformIO, build with `pio run -e esp01` and upload with `pio run -e esp01 -t upload` after configuring the OTA address and authentication in platformio.ini.
+
 ### Controlling the Appliance
 Since we're using the Home Assistant Autodiscovery feature, everything should just work™.
 
 If you're using something else other than Home Assistant, you can of course also control it by manually sending
 JSONs to the command mqtt topic of the unit:
 ```
-esp8266-midea-dehumidifier/DEHUMIDIFIER-FFFFFF/command
+comfee/dehumidifier_FFFFFF/cmnd
 
 {
 	"state": "on",
@@ -123,7 +133,7 @@ You can omit parameters that you don't want to change.
 
 The current status of the unit will be published like this:
 ```
-esp8266-midea-dehumidifier/DEHUMIDIFIER-FFFFFF/state
+comfee/dehumidifier_FFFFFF/STATE
 
 {
 	"state": "on",
