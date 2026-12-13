@@ -14,12 +14,24 @@ String htmlEscape(const String &value) {
   return out;
 }
 
+void sendRestartPage(bool saved) {
+  String html;
+  html.reserve(1800);
+  html += F("<!DOCTYPE html><html lang='de'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>Neustart</title><style>body{font:16px system-ui,Arial,sans-serif;background:#eef2f6;color:#233044;max-width:680px;margin:30px auto;padding:0 12px}section{background:white;border-radius:12px;padding:18px}a{color:#2563ab}</style></head><body><section><h2>");
+  html += saved ? F("Gespeichert") : F("ESP neu starten");
+  html += F("</h2><p>Das Gerät wird neu gestartet.</p><p id='wait'>Warte auf den ESP ...</p><p><a href='/'>Zur Weboberfläche</a></p></section><script>"
+    "async function check(){try{const c=new AbortController();const t=setTimeout(()=>c.abort(),3000);try{const r=await fetch('/status',{cache:'no-store',signal:c.signal});if(r.ok){const s=await r.json();if(s.uptime){location.replace('/');return;}}}finally{clearTimeout(t)}}catch(e){}setTimeout(check,2000)}setTimeout(check,8000);"
+    "</script></body></html>");
+  webServer.sendHeader("Cache-Control", "no-store");
+  webServer.send(200, "text/html; charset=utf-8", html);
+}
+
 void setupWebServer() {
   webServer.on("/", HTTP_GET, []() {
     String html;
-    html.reserve(6500);
+    html.reserve(7500);
     html += F("<!DOCTYPE html><html lang=\"de\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Comfee / Midea</title><style>\n"
-      "*{box-sizing:border-box}body{font:16px system-ui,Arial,sans-serif;background:#eef2f6;color:#233044;max-width:680px;margin:20px auto;padding:0 12px}h1{font-size:25px;margin-bottom:4px}h2{font-size:19px;margin:0 0 15px}section,form{background:white;border-radius:12px;padding:18px;margin:14px 0}dl{margin:0}dl div{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px solid #eef2f6}dt{color:#536174}dd{margin:0;text-align:right;overflow-wrap:anywhere}.tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}.tile{background:#edf4fa;border-radius:8px;padding:12px}.tile strong{display:block;font-size:30px;color:#1768a5}input{width:100%;padding:10px;margin:5px 0 15px;border:1px solid #aab5c2;border-radius:6px;font:inherit}button{width:100%;padding:12px;border:0;border-radius:7px;background:#2563ab;color:white;font:inherit;cursor:pointer}.restart{background:#a65a17}.muted{color:#536174;font-size:13px}form.system{padding:0;margin:10px 0}\n"
+      "*{box-sizing:border-box}body{font:16px system-ui,Arial,sans-serif;background:#eef2f6;color:#233044;max-width:680px;margin:20px auto;padding:0 12px}h1{font-size:25px;margin-bottom:4px}h2{font-size:19px;margin:0 0 15px}section,form{background:white;border-radius:12px;padding:18px;margin:14px 0}dl{margin:0}dl div{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px solid #eef2f6}dt{color:#536174}dd{margin:0;text-align:right;overflow-wrap:anywhere}.tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}.tile{background:#edf4fa;border-radius:8px;padding:12px}.tile strong{display:block;font-size:30px;color:#1768a5}input{width:100%;padding:10px;margin:5px 0 15px;border:1px solid #aab5c2;border-radius:6px;font:inherit}button{width:100%;padding:12px;border:0;border-radius:7px;background:#2563ab;color:white;font:inherit;cursor:pointer}.restart{background:#a65a17}.muted{color:#536174;font-size:13px}form.system{padding:0;margin:10px 0}.good{color:#18733b;font-weight:600}.bad{color:#b42318;font-weight:600}.inactive{color:#687586}\n"
       "</style></head><body><h1>Comfee / Midea Entfeuchter</h1><div class=\"muted\">");
     html += htmlEscape(identifier);
     html += F("</div><section><h2>Gerätestatus</h2><div class=\"tiles\"><div class=\"tile\">Ist-Feuchte<strong id=\"humidity\">–</strong></div><div class=\"tile\">Soll-Feuchte<strong id=\"target\">–</strong></div></div><dl><div><dt>Betriebszustand</dt><dd id=\"power\">–</dd></div><div><dt>Betriebsmodus</dt><dd id=\"mode\">–</dd></div><div><dt>Lüfterstufe</dt><dd id=\"fan\">–</dd></div><div><dt>Fehlercode</dt><dd id=\"error\">–</dd></div></dl></section><section><h2>Systeminformationen</h2><dl><div><dt>Firmware</dt><dd>");
@@ -46,14 +58,15 @@ void setupWebServer() {
     html += F("<input type='password' name='password' value='' maxlength='23' "
               "placeholder='Leer lassen = Passwort beibehalten'>");
 
-    html += F("<button type='submit'>Speichern</button>");
+    html += F("<button type='submit'>Speichern und neu starten</button>");
     html += F("</form>");
 
+    html += F("<section><h2>System</h2>");
     html += F("<form method='POST' class='system' action='/restart' onsubmit=\"return confirm('ESP neu starten?')\"><button class='restart'>ESP neu starten</button></form>");
-    html += F("<form method='POST' class='system' action='/reconnect'><button>MQTT neu verbinden</button></form>");
+    html += F("<form method='POST' class='system' action='/reconnect'><button>MQTT neu verbinden</button></form></section>");
     html += F("<p class=\"muted\" id=\"poll\">Status wird geladen …</p><script>\n"
       "function put(k,v){document.getElementById(k).textContent=v}\n"
-      "async function refresh(){try{const r=await fetch('/status',{cache:'no-store'});if(!r.ok)throw Error();const s=await r.json();['power','mode','fan','error','mqtt','uptime','ip','ssid'].forEach(k=>put(k,s[k]));put('humidity',s.humidity+' %');put('target',s.target+' %');put('rssi',s.rssi+' dBm');['heap','ota'].forEach(k=>put(k,(s[k]/1024).toFixed(1)+' KiB ('+s[k]+' B)'));put('poll','Automatische Aktualisierung alle 5 Sekunden');}catch(e){put('poll','Status nicht erreichbar – Werte möglicherweise veraltet');}finally{setTimeout(refresh,5000)}}refresh();\n"
+      "async function refresh(){try{const r=await fetch('/status',{cache:'no-store'});if(!r.ok)throw Error();const s=await r.json();['mode','fan','ip','ssid'].forEach(k=>put(k,s[k]));put('power',s.power);document.getElementById('power').className=s.power==='Ein'?'good':'inactive';put('mqtt',s.mqtt==='verbunden'?'Verbunden':'Getrennt');document.getElementById('mqtt').className=s.mqtt==='verbunden'?'good':'bad';put('error',s.error===0?'Kein Fehler':s.error);document.getElementById('error').className=s.error===0?'good':'bad';const u=s.uptime.split('T');put('uptime',u[0]+(u[0]==='1'?' Tag, ':' Tage, ')+u[1]);put('humidity',s.humidity+' %');put('target',s.target+' %');put('rssi',s.rssi+' dBm');['heap','ota'].forEach(k=>put(k,(s[k]/1024).toFixed(1)+' KiB ('+s[k]+' B)'));put('poll','Automatische Aktualisierung alle 5 Sekunden');}catch(e){put('poll','Status nicht erreichbar – Werte möglicherweise veraltet');}finally{setTimeout(refresh,5000)}}refresh();\n"
       "</script></body></html>");
 
 
@@ -122,19 +135,13 @@ void setupWebServer() {
       return;
     }
 
-    webServer.send(
-      200,
-      "text/html; charset=utf-8",
-      "<!DOCTYPE html><html><head><meta charset='utf-8'><meta http-equiv='refresh' content='20;url=/'></head>"
-      "<body><h2>Gespeichert</h2>"
-      "<p>Das Gerät wird neu gestartet...</p></body></html>"
-    );
+    sendRestartPage(true);
 
     requestRestart();
   });
 
   webServer.on("/restart", HTTP_POST, []() {
-    webServer.send(200, "text/html; charset=utf-8", "<meta http-equiv='refresh' content='20;url=/'><p>ESP startet neu...</p>");
+    sendRestartPage(false);
     requestRestart();
   });
   webServer.on("/reconnect", HTTP_POST, []() {
