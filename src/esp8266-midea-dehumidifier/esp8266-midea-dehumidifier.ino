@@ -40,7 +40,7 @@ unsigned long lastMqttConnectionAttempt = millis();
 const long mqttConnectionInterval = 60000;
 
 unsigned long statusPollPreviousMillis = millis();
-const long statusPollInterval = 5000;
+extern bool uartStatusSeen;
 
 char identifier[24];
 #define FIRMWARE_PREFIX "comfee"
@@ -171,7 +171,7 @@ void loop() {
     publishState();
   }
 
-  if (statusPollInterval <= (millis() - statusPollPreviousMillis)) {
+  if (uart_poll_interval * 1000UL <= (millis() - statusPollPreviousMillis)) {
     statusPollPreviousMillis = millis();
     getStatus();
   }
@@ -273,7 +273,6 @@ void mqttReconnect() {
 
     mqttClient.publish(MQTT_TOPIC_AVAILABILITY, AVAILABILITY_ONLINE, true);
     updateAndSendNetworkStatus(true);
-    getStatus();
     publishAutoConfig();
     uartPublished = false;
 
@@ -313,13 +312,14 @@ void publishState() {
 
   unsigned long uptimeSec = uptimeSeconds();
 
+  bool connected = uartDeviceConnected();
+  stateJson["uartConnected"] = connected;
+  if (uartStatusSeen) {
   stateJson["state"] = state.powerOn ? "on" : "off";
   stateJson["humiditySetpoint"] = state.humiditySetpoint;
   stateJson["humidityCurrent"] = state.currentHumidity;
   stateJson["errorCode"] = state.errorCode;
-  bool connected = uartDeviceConnected();
-  stateJson["uartConnected"] = connected;
-  if (connected) {
+
     stateJson["temperatureCurrent"] = temperatureCurrent;
     stateJson["defrosting"] = defrosting;
     stateJson["tankWaterLevel"] = tankWaterLevelRaw <= 100 ? tankWaterLevelRaw : 100;
@@ -331,19 +331,6 @@ void publishState() {
     stateJson["timerOffMinutes"] = timerOffMinutes;
     stateJson["errorDisplay"] = errorDisplay(state.errorCode);
     stateJson["errorText"] = errorText(state.errorCode);
-  } else {
-    stateJson["temperatureCurrent"] = nullptr;
-    stateJson["defrosting"] = nullptr;
-    stateJson["tankWaterLevel"] = nullptr;
-    stateJson["tankStatus"] = nullptr;
-    stateJson["timerActive"] = nullptr;
-    stateJson["timerOnActive"] = nullptr;
-    stateJson["timerOffActive"] = nullptr;
-    stateJson["timerOnMinutes"] = nullptr;
-    stateJson["timerOffMinutes"] = nullptr;
-    stateJson["errorDisplay"] = nullptr;
-    stateJson["errorText"] = nullptr;
-  }
 
   switch (state.fanSpeed) {
     case low:
@@ -375,6 +362,8 @@ void publishState() {
     case clothesDrying:
       stateJson["mode"] = "clothesDrying";
       break;
+  }
+
   }
 
   // Systeminformationen im Tasmota-Stil
