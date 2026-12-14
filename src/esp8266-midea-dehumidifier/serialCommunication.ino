@@ -1,3 +1,18 @@
+// UART diagnostics (since boot). CRC is checked on status frames only.
+unsigned long uartRxPackets = 0, uartTxPackets = 0;
+unsigned long uartChecksumErrors = 0, uartCrcErrors = 0;
+unsigned long uartLengthErrors = 0, uartTimeouts = 0;
+unsigned long uartLastStatus = 0;
+bool uartStatusSeen = false;
+static size_t uartRxLength = 0;
+static unsigned long uartLastByte = 0;
+static bool uartResetArmed = false;
+static unsigned long uartResetAt = 0;
+
+bool uartDeviceConnected() {
+  return uartStatusSeen && millis() - uartLastStatus < 95000UL;
+}
+
 byte networkStatus[20];
 byte currentHeader[10];
 byte getStatusCommand[21] = {
@@ -9,7 +24,7 @@ byte getStatusCommand[21] = {
 byte setStatusCommand[25];
 
 void parseState() {
-  state.powerOn = serialRxBuf[11] & 0x01 > 0;
+  state.powerOn = (serialRxBuf[11] & 0x01) != 0;
   state.mode = (dehumMode_t)(serialRxBuf[12] & 0x0f);
   state.fanSpeed = (fanSpeed_t)(serialRxBuf[13] & 0x7f);
 
@@ -29,33 +44,88 @@ void clearTxBuf() {
   memset(serialTxBuf, 0, sizeof(serialTxBuf));
 }
 
+// Process one complete binary frame. Never interpret a partial frame.
+void processUartFrame(size_t len) {
+  byte sum = 0;
+  for (size_t i = 1; i < len; ++i) sum += serialRxBuf[i];
+  if (sum != 0) {
+    ++uartChecksumErrors;
+    uartResetArmed = false;
+    return;
+  }
+  ++uartRxPackets;
+
+  if (serialRxBuf[2] != 0xA1) {
+    uartResetArmed = false;
+    return;
+  }
+
+  if (len >= 12 && serialRxBuf[10] == 0xC8) {
+    uartResetArmed = false;
+    // Error code at byte 31 must precede CRC and checksum.
+    if (len < 34) {
+      ++uartLengthErrors;
+      return;
+    }
+    if (crc8(serialRxBuf + 10, len - 12) != serialRxBuf[len - 2]) {
+      ++uartCrcErrors;
+      return;
+    }
+    uartLastStatus = millis();
+    uartStatusSeen = true;
+    parseState();
+    publishState();
+    return;
+  }
+
+  // Preserve the legacy two-frame reset signature, but only on valid frames.
+  bool reset = uartResetArmed && millis() - uartResetAt < 1000UL &&
+      len == 31 && serialRxBuf[9] == 0x64 &&
+      serialRxBuf[8] == 0x03 && serialRxBuf[11] == 0x01 &&
+      serialRxBuf[15] == 0x01;
+  uartResetArmed = len == 50 && serialRxBuf[10] == 0x00;
+  if (uartResetArmed) uartResetAt = millis();
+  if (reset) {
+    resetWifiSettingsAndReboot();
+    return;
+  }
+
+  if (serialRxBuf[9] == 0x63 || (len >= 12 && serialRxBuf[10] == 0x63)) {
+    updateAndSendNetworkStatus(isMqttConnected());
+  }
+}
+
 void handleUart() {
-  if (Serial.available()) {
-    size_t len = Serial.readBytesUntil('\n', serialRxBuf, 250);
+  // At 9600 baud a maximum-size frame takes about 267 ms on the wire.
+  // Timeout applies to inactivity, not total frame duration.
+  if (uartRxLength && !Serial.available() && millis() - uartLastByte > 350UL) {
+    uartRxLength = 0;
+    uartResetArmed = false;
+    ++uartTimeouts;
+  }
+  // Limit work per loop so MQTT, OTA and HTTP remain responsive.
+  for (unsigned int count = 0; count < 256 && Serial.available(); ++count) {
+    int value = Serial.read();
+    if (value < 0) break;
+    byte incoming = (byte)value;
+    if (uartRxLength == 0 && incoming != 0xAA) continue;
+    serialRxBuf[uartRxLength++] = incoming;
+    uartLastByte = millis();
 
-    // Für die Nachrichtentyp-Erkennung muss Byte 10 vorhanden sein.
-    if (len > 10) {
-      if (serialRxBuf[10] == 0xc8 && len > 31) {
-        parseState();
-        publishState();
-
-      } else if (serialRxBuf[10] == 0x63) {
-        updateAndSendNetworkStatus(isMqttConnected());
-
-      // Für die Reset-Erkennung werden Bytes bis Position 65 benötigt.
-      } else if (
-        len > 65 &&
-        serialRxBuf[10] == 0x00 &&
-        serialRxBuf[50] == 0xaa &&
-        serialRxBuf[51] == 0x1e &&
-        serialRxBuf[52] == 0xa1 &&
-        serialRxBuf[58] == 0x03 &&
-        serialRxBuf[59] == 0x64 &&
-        serialRxBuf[61] == 0x01 &&
-        serialRxBuf[65] == 0x01
-      ) {
-        resetWifiSettingsAndReboot();
+    if (uartRxLength == 2) {
+      size_t expected = (size_t)serialRxBuf[1] + 1;
+      if (expected < 11 || expected > sizeof(serialRxBuf)) {
+        ++uartLengthErrors;
+        uartResetArmed = false;
+        uartRxLength = incoming == 0xAA ? 1 : 0;
+        if (uartRxLength) serialRxBuf[0] = 0xAA;
+        continue;
       }
+    }
+    if (uartRxLength >= 2 && uartRxLength == (size_t)serialRxBuf[1] + 1) {
+      size_t frameLength = uartRxLength;
+      uartRxLength = 0;
+      processUartFrame(frameLength);
     }
   }
 }
@@ -236,4 +306,5 @@ void sendMessage(byte msgType, byte agreementVersion, byte payloadLength, byte *
   serialTxBuf[10 + payloadLength + 1] = checksum(serialTxBuf, 10 + payloadLength + 1);
 
   Serial.write(serialTxBuf, 10 + payloadLength + 2);
+  ++uartTxPackets;
 }
