@@ -17,6 +17,13 @@ extern byte tankWaterLevelRaw;
 bool uartDeviceConnected();
 const char* errorDisplay(byte code);
 const char* errorText(byte code);
+extern bool timerOnActive, timerOffActive;
+extern uint16_t timerOnMinutes, timerOffMinutes;
+static dehumidifierState_t publishedState;
+static bool publishedDefrost = false;
+static byte publishedTank = 0;
+static bool publishedTimerOn = false, publishedTimerOff = false;
+unsigned long lastStatePublish = 0;
 bool uartPublished = false;
 bool uartPublishedConnected = false;
 unsigned long uartPublishAttempt = 0;
@@ -37,7 +44,7 @@ const long statusPollInterval = 5000;
 
 char identifier[24];
 #define FIRMWARE_PREFIX "comfee"
-#define FIRMWARE_VERSION "2026.12.0-dev1"
+#define FIRMWARE_VERSION "2026.12.0-dev2"
 
 #define AVAILABILITY_ONLINE "Online"
 #define AVAILABILITY_OFFLINE "Offline"
@@ -156,7 +163,10 @@ void loop() {
   ArduinoOTA.handle();
   handleUart();
   mqttClient.loop();
-  if (mqttClient.connected() && (!uartPublished || uartPublishedConnected != uartDeviceConnected()) && millis() - uartPublishAttempt >= 1000UL) {
+  bool connected = uartDeviceConnected();
+  bool critical = connected && (state.errorCode != publishedState.errorCode || defrosting != publishedDefrost || tankWaterLevelRaw != publishedTank);
+  bool changed = connected && (state.powerOn != publishedState.powerOn || state.mode != publishedState.mode || state.fanSpeed != publishedState.fanSpeed || state.humiditySetpoint != publishedState.humiditySetpoint || timerOnActive != publishedTimerOn || timerOffActive != publishedTimerOff);
+  if (mqttClient.connected() && (!uartPublished || uartPublishedConnected != connected || critical || (mqtt_publish_changes && changed) || millis() - lastStatePublish >= mqtt_publish_interval * 1000UL) && millis() - uartPublishAttempt >= 1000UL) {
     uartPublishAttempt = millis();
     publishState();
   }
@@ -298,8 +308,8 @@ String getUptimeString(unsigned long uptimeSec) {
 }
 
 void publishState() {
-  DynamicJsonDocument stateJson(1536);
-  char payload[1024];
+  DynamicJsonDocument stateJson(2048);
+  char payload[1536];
 
   unsigned long uptimeSec = uptimeSeconds();
 
@@ -313,12 +323,26 @@ void publishState() {
     stateJson["temperatureCurrent"] = temperatureCurrent;
     stateJson["defrosting"] = defrosting;
     stateJson["tankWaterLevelRaw"] = tankWaterLevelRaw;
+    stateJson["tankWaterLevel"] = tankWaterLevelRaw <= 100 ? tankWaterLevelRaw : 100;
+    stateJson["tankStatus"] = state.errorCode == 38 ? "fullOrMissing" : state.errorCode == 37 ? "missing" : "ok";
+    stateJson["timerActive"] = timerOnActive || timerOffActive;
+    stateJson["timerOnActive"] = timerOnActive;
+    stateJson["timerOffActive"] = timerOffActive;
+    stateJson["timerOnMinutes"] = timerOnMinutes;
+    stateJson["timerOffMinutes"] = timerOffMinutes;
     stateJson["errorDisplay"] = errorDisplay(state.errorCode);
     stateJson["errorText"] = errorText(state.errorCode);
   } else {
     stateJson["temperatureCurrent"] = nullptr;
     stateJson["defrosting"] = nullptr;
     stateJson["tankWaterLevelRaw"] = nullptr;
+    stateJson["tankWaterLevel"] = nullptr;
+    stateJson["tankStatus"] = nullptr;
+    stateJson["timerActive"] = nullptr;
+    stateJson["timerOnActive"] = nullptr;
+    stateJson["timerOffActive"] = nullptr;
+    stateJson["timerOnMinutes"] = nullptr;
+    stateJson["timerOffMinutes"] = nullptr;
     stateJson["errorDisplay"] = nullptr;
     stateJson["errorText"] = nullptr;
   }
@@ -363,10 +387,17 @@ void publishState() {
   stateJson["UptimeSec"] = uptimeSec;
   stateJson["Uptime"] = getUptimeString(uptimeSec);
 
+  if (stateJson.overflowed() || measureJson(stateJson) >= sizeof(payload)) return;
   serializeJson(stateJson, payload, sizeof(payload));
   if (mqttClient.publish(MQTT_TOPIC_STATE, payload, true)) {
     uartPublished = true;
     uartPublishedConnected = connected;
+    lastStatePublish = millis();
+    publishedState = state;
+    publishedDefrost = defrosting;
+    publishedTank = tankWaterLevelRaw;
+    publishedTimerOn = timerOnActive;
+    publishedTimerOff = timerOffActive;
   }
 }
 
@@ -384,7 +415,6 @@ void mqttCallback(char* topic, byte* payload, unsigned int length) {
         commandJson["humiditySetpoint"].as<byte>()
       );
 
-      getStatus();
     }
   }
 }
