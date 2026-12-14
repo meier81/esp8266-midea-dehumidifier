@@ -44,7 +44,7 @@ void setupWebServer() {
     String html;
     html.reserve(11000);
     html += F("<!DOCTYPE html><html lang=\"de\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Comfee / Midea</title><style>\n"
-      "*{box-sizing:border-box}body{font:16px system-ui,Arial,sans-serif;background:#eef2f6;color:#233044;max-width:680px;margin:20px auto;padding:0 12px}h1{font-size:25px;margin-bottom:4px}h2{font-size:19px;margin:0 0 15px}section,form{background:white;border-radius:12px;padding:18px;margin:14px 0}dl{margin:0}dl div{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px solid #eef2f6}dt{color:#536174}dd{margin:0;text-align:right;overflow-wrap:anywhere}.tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}.tile{background:#edf4fa;border-radius:8px;padding:12px}.tile strong{display:block;font-size:30px;color:#1768a5}input{width:100%;padding:10px;margin:5px 0 15px;border:1px solid #aab5c2;border-radius:6px;font:inherit}button{width:100%;padding:12px;border:0;border-radius:7px;background:#2563ab;color:white;font:inherit;cursor:pointer}.restart{background:#a65a17}.muted{color:#536174;font-size:13px}form.system{padding:0;margin:10px 0}form.config{background:transparent;padding:0;border-radius:0}.good{color:#18733b;font-weight:600}.bad{color:#b42318;font-weight:600}.inactive{color:#687586}.warning{color:#a65a17;font-weight:600}\n"
+      "*{box-sizing:border-box}body{font:16px system-ui,Arial,sans-serif;background:#eef2f6;color:#233044;max-width:680px;margin:20px auto;padding:0 12px}h1{font-size:25px;margin-bottom:4px}h2{font-size:19px;margin:0 0 15px}section,form{background:white;border-radius:12px;padding:18px;margin:14px 0}dl{margin:0}dl div{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px solid #eef2f6}dt{color:#536174}dd{margin:0;text-align:right;overflow-wrap:anywhere}.tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}.tile{background:#edf4fa;border-radius:8px;padding:12px}.tile strong{display:block;font-size:30px;color:#1768a5}input{width:100%;padding:10px;margin:5px 0 15px;border:1px solid #aab5c2;border-radius:6px;font:inherit}button{width:100%;padding:12px;border:0;border-radius:7px;background:#2563ab;color:white;font:inherit;cursor:pointer}.restart{background:#a65a17}.muted{color:#536174;font-size:13px}form.system{padding:0;margin:10px 0}.good{color:#18733b;font-weight:600}.bad{color:#b42318;font-weight:600}.inactive{color:#687586}.warning{color:#a65a17;font-weight:600}\n"
       "</style></head><body><h1>Comfee / Midea Entfeuchter</h1><div class=\"muted\">");
     html += htmlEscape(identifier);
     html += F("</div><section><h2>Gerätestatus</h2><div class=\"tiles\"><div class=\"tile\">Ist-Feuchte<strong id=\"humidity\">–</strong></div><div class=\"tile\">Soll-Feuchte<strong id=\"target\">–</strong></div></div><dl><div><dt>Betriebszustand</dt><dd id=\"power\">–</dd></div><div><dt>Betriebsmodus</dt><dd id=\"mode\">–</dd></div><div><dt>Lüfterstufe</dt><dd id=\"fan\">–</dd></div><div><dt>Temperatur</dt><dd id=\"temperature\">–</dd></div><div><dt>Abtauung</dt><dd id=\"defrost\">–</dd></div><div><dt>Behälterfüllstand</dt><dd id=\"tank\">–</dd></div><div><dt>Einschalt-Timer</dt><dd id=\"timerOn\">–</dd></div><div><dt>Ausschalt-Timer</dt><dd id=\"timerOff\">–</dd></div><div><dt>Fehlercode</dt><dd id=\"error\">–</dd></div></dl></section><section><h2>Systeminformationen</h2><dl><div><dt>Firmware</dt><dd>");
@@ -54,7 +54,7 @@ void setupWebServer() {
     html += F("</dd></div><div><dt>IP-Adresse</dt><dd id=\"ip\">–</dd></div><div><dt>WLAN</dt><dd id=\"ssid\">–</dd></div><div><dt>Signalstärke</dt><dd id=\"rssi\">–</dd></div><div><dt>MQTT</dt><dd id=\"mqtt\">–</dd></div><div><dt>Laufzeit</dt><dd id=\"uptime\">–</dd></div><div><dt>Freier Heap</dt><dd id=\"heap\">–</dd></div><div><dt>Freier OTA-Speicher</dt><dd id=\"ota\">–</dd></div></dl></section>");
     html += F("<section><h2>UART-Kommunikation (V1)</h2><dl><div><dt>Gerätekommunikation</dt><dd id=\"uart\">–</dd></div><div><dt>Abfrageintervall</dt><dd id=\"uartInterval\">–</dd></div><div><dt>Fehlende Antworten in Folge</dt><dd id=\"uartMissed\">–</dd></div><div><dt>Letzte gültige Antwort</dt><dd id=\"uartAge\">–</dd></div><div><dt>Gesendete Pakete</dt><dd id=\"uartTx\">–</dd></div><div><dt>Empfangene Pakete</dt><dd id=\"uartRx\">–</dd></div><div><dt>Prüfsummenfehler</dt><dd id=\"uartSum\">–</dd></div><div><dt>CRC-Fehler</dt><dd id=\"uartCrc\">–</dd></div><div><dt>Längenfehler</dt><dd id=\"uartLen\">–</dd></div><div><dt>Empfangs-Timeouts</dt><dd id=\"uartTimeout\">–</dd></div></dl></section>");
     html += F("<section><h2>UART-Rohdaten</h2><p><a href='/uart/rx'>Letzte 10 RX-Pakete</a></p><p><a href='/uart/tx'>Letzte 10 TX-Pakete</a></p></section>");
-    html += F("<form class='config' method='POST' action='/save'><section><h2>MQTT-Konfiguration</h2>");
+    html += F("<form method='POST' action='/save'><h2>MQTT-Konfiguration</h2>");
 
     html += F("<label>MQTT Server</label>");
     html += F("<input name='mqtt_server' value='");
@@ -78,12 +78,12 @@ void setupWebServer() {
     html += F("'><label><input style='width:auto' type='checkbox' name='changes' value='1'");
     if (mqtt_publish_changes) html += F(" checked");
     html += F("> Zustandsänderungen sofort senden</label>");
-    html += F("</section><section><h2>UART-Konfiguration</h2><label>Abfrageintervall (Sekunden)</label><input id='uartPoll' name='uart_poll' type='number' min='1' max='60' required value='");
+    html += F("<h2 style='margin-top:20px'>UART-Konfiguration</h2><label>Abfrageintervall (Sekunden)</label><input id='uartPoll' name='uart_poll' type='number' min='1' max='60' required value='");
     html += String(uart_poll_interval);
     html += F("'><label>Fehlende Antworten bis Ausfallerkennung</label><input id='uartLimit' name='uart_limit' type='number' min='2' max='20' required value='");
     html += String(uart_missed_limit);
     html += F("'><p class='muted'>Resultierende Ausfallzeit (ca.): <span id='uartEstimate'></span></p><button type='submit'>Speichern und neu starten</button>");
-    html += F("</section></form>");
+    html += F("</form>");
 
     html += F("<section><h2>System</h2>");
     html += F("<form method='POST' class='system' action='/restart' onsubmit=\"return confirm('ESP neu starten?')\"><button class='restart'>ESP neu starten</button></form>");
