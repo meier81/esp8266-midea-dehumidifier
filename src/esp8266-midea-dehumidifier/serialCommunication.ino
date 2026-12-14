@@ -13,6 +13,19 @@ bool uartDeviceConnected() {
   return uartStatusSeen && millis() - uartLastStatus < 30000UL;
 }
 
+bool timerOnActive = false, timerOffActive = false;
+uint16_t timerOnMinutes = 0, timerOffMinutes = 0;
+static fanSpeed_t previousFan = medium;
+static bool previousFanKnown = false;
+static bool commandPending = false;
+static unsigned long commandAt = 0;
+static bool uartTest = false;
+static unsigned long uartTestAt = 0;
+bool uartTestActive() {
+  if (uartTest && millis() - uartTestAt >= 60000UL) uartTest = false;
+  return uartTest;
+}
+void startUartTest() { uartTest = true; uartTestAt = millis(); }
 float temperatureCurrent = 0;
 bool defrosting = false;
 byte tankWaterLevelRaw = 0;
@@ -28,7 +41,7 @@ const char* errorDisplay(byte code) {
 const char* errorText(byte code) {
   switch (code) {
     case 0: return "Kein Fehler";
-    case 37: return "Wasserbehälter fehlt (modellabhängig)";
+    case 37: return "Wasserbehälter fehlt oder sitzt nicht richtig (modellabhängig)";
     case 38: return "Wasserbehälter voll oder fehlt";
     default: return "Unbekannter Fehlercode";
   }
@@ -82,6 +95,16 @@ byte getStatusCommand[21] = {
 byte setStatusCommand[25];
 
 void parseState() {
+  dehumMode_t incomingMode = (dehumMode_t)(serialRxBuf[12] & 0x0f);
+  fanSpeed_t incomingFan = (fanSpeed_t)(serialRxBuf[13] & 0x7f);
+  if (incomingMode != clothesDrying && (incomingFan == low || incomingFan == medium || incomingFan == high)) {
+    previousFan = incomingFan;
+    previousFanKnown = true;
+  }
+  timerOnActive = (serialRxBuf[14] & 0x80) != 0;
+  timerOffActive = (serialRxBuf[15] & 0x80) != 0;
+  timerOnMinutes = timerOnActive ? ((serialRxBuf[14] & 0x7f) + 1) * 15 : 0;
+  timerOffMinutes = timerOffActive ? ((serialRxBuf[15] & 0x7f) + 1) * 15 : 0;
   state.powerOn = (serialRxBuf[11] & 0x01) != 0;
   state.mode = (dehumMode_t)(serialRxBuf[12] & 0x0f);
   state.fanSpeed = (fanSpeed_t)(serialRxBuf[13] & 0x7f);
@@ -111,6 +134,7 @@ void clearTxBuf() {
 
 // Process one complete binary frame. Never interpret a partial frame.
 void processUartFrame(size_t len) {
+  if (uartTestActive()) return;
   recordUartFrame(false, serialRxBuf, len);
   byte sum = 0;
   for (size_t i = 1; i < len; ++i) sum += serialRxBuf[i];
@@ -139,8 +163,9 @@ void processUartFrame(size_t len) {
     }
     uartLastStatus = millis();
     uartStatusSeen = true;
+    bool confirmation = serialRxBuf[9] == 0x02;
     parseState();
-    publishState();
+    if (confirmation) commandPending = false;
     return;
   }
 
@@ -210,6 +235,9 @@ void writeHeader(byte msgType, byte agreementVersion, byte packetLength) {
 }
 
 void handleStateUpdateRequest(String requestedState, String mode, String fanSpeed, byte humiditySetpoint) {
+  if (!uartDeviceConnected() || uartTestActive()) return;
+  if (commandPending && millis() - commandAt < 2000UL) return;
+  commandPending = false;
   dehumidifierState_t newState;
 
   newState.powerOn = state.powerOn;
@@ -233,6 +261,7 @@ void handleStateUpdateRequest(String requestedState, String mode, String fanSpee
     newState.mode = (dehumMode_t)clothesDrying;
   }
 
+  if (state.mode == clothesDrying && newState.mode != clothesDrying && previousFanKnown) newState.fanSpeed = previousFan;
   if (fanSpeed == "low") {
     newState.fanSpeed = (fanSpeed_t)low;
   } else if (fanSpeed == "medium") {
@@ -241,7 +270,7 @@ void handleStateUpdateRequest(String requestedState, String mode, String fanSpee
     newState.fanSpeed = (fanSpeed_t)high;
   }
 
-  if (humiditySetpoint && humiditySetpoint >= 35 && humiditySetpoint <= 85) {
+  if (humiditySetpoint && humiditySetpoint >= 35 && humiditySetpoint <= 85 && humiditySetpoint % 5 == 0) {
     newState.humiditySetpoint = humiditySetpoint;
   }
 
@@ -259,13 +288,8 @@ void handleStateUpdateRequest(String requestedState, String mode, String fanSpee
     );
     sendSetStatus();
 
-    //Write back so that we don't swallow commands if there are many coming right after each other
-    //This may cause unexpected results if the connection to the unit doesn't work
-    state.powerOn = newState.powerOn;
-    state.mode = newState.mode;
-    state.fanSpeed = newState.fanSpeed;
-    state.humiditySetpoint = newState.humiditySetpoint;
-    delay(30);
+    commandPending = true;
+    commandAt = millis();
   }
 }
 
