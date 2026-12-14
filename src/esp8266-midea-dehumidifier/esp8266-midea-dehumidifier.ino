@@ -24,7 +24,7 @@ unsigned long lastMqttConnectionAttempt = millis();
 const long mqttConnectionInterval = 60000;
 
 unsigned long statusPollPreviousMillis = millis();
-const long statusPollInterval = 30000;
+const long statusPollInterval = 5000;
 
 char identifier[24];
 #define FIRMWARE_PREFIX "comfee"
