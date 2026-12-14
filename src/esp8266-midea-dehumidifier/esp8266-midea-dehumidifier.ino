@@ -385,7 +385,7 @@ void publishState() {
   stateJson["UptimeSec"] = uptimeSec;
   stateJson["Uptime"] = getUptimeString(uptimeSec);
 
-  if (stateJson.overflowed() || measureJson(stateJson) >= sizeof(payload)) return;
+  if (measureJson(stateJson) >= sizeof(payload)) return;
   serializeJson(stateJson, payload, sizeof(payload));
   if (mqttClient.publish(MQTT_TOPIC_STATE, payload, true)) {
     uartPublished = true;
