@@ -13,6 +13,64 @@ bool uartDeviceConnected() {
   return uartStatusSeen && millis() - uartLastStatus < 30000UL;
 }
 
+float temperatureCurrent = 0;
+bool defrosting = false;
+byte tankWaterLevelRaw = 0;
+
+const char* errorDisplay(byte code) {
+  switch (code) {
+    case 0: return "";
+    case 37: return "Eb";
+    case 38: return "P2";
+    default: return "";
+  }
+}
+const char* errorText(byte code) {
+  switch (code) {
+    case 0: return "Kein Fehler";
+    case 37: return "Wasserbehälter fehlt (modellabhängig)";
+    case 38: return "Wasserbehälter voll oder fehlt";
+    default: return "Unbekannter Fehlercode";
+  }
+}
+
+// Ten frames per direction, fixed memory, no heap allocations on UART RX.
+static byte uartHistory[2][10][255];
+static byte uartHistoryLength[2][10];
+static unsigned long uartHistoryTime[2][10];
+static byte uartHistoryNext[2];
+
+void recordUartFrame(bool tx, const byte* data, size_t len) {
+  byte d = tx ? 1 : 0;
+  byte i = uartHistoryNext[d];
+  if (len > 255) len = 255;
+  memcpy(uartHistory[d][i], data, len);
+  uartHistoryLength[d][i] = len;
+  uartHistoryTime[d][i] = uptimeSeconds();
+  uartHistoryNext[d] = (i + 1) % 10;
+}
+
+String uartHistoryText(bool tx) {
+  byte d = tx ? 1 : 0;
+  String out;
+  out.reserve(8000);
+  const char hex[] = "0123456789ABCDEF";
+  for (byte j = 0; j < 10; ++j) {
+    byte i = (uartHistoryNext[d] + 9 - j) % 10;
+    if (!uartHistoryLength[d][i]) continue;
+    out += String(uartHistoryTime[d][i]);
+    out += F(" s: ");
+    for (unsigned int k = 0; k < uartHistoryLength[d][i]; ++k) {
+      byte v = uartHistory[d][i][k];
+      out += hex[v >> 4];
+      out += hex[v & 15];
+      out += ' ';
+    }
+    out += '\n';
+  }
+  return out;
+}
+
 byte networkStatus[20];
 byte currentHeader[10];
 byte getStatusCommand[21] = {
@@ -31,6 +89,13 @@ void parseState() {
   state.humiditySetpoint = serialRxBuf[17] >= 100 ? 99 : serialRxBuf[17];
   state.currentHumidity = serialRxBuf[26];
   state.errorCode = serialRxBuf[31];
+  float base = (int(serialRxBuf[27]) - 50) / 2.0f;
+  if (base < -19.0f) base = -20.0f;
+  if (base > 50.0f) base = 50.0f;
+  float fraction = (serialRxBuf[28] & 0x0F) * 0.1f;
+  temperatureCurrent = base >= 0 ? base + fraction : base - fraction;
+  defrosting = (serialRxBuf[20] & 0x80) != 0;
+  tankWaterLevelRaw = serialRxBuf[20] & 0x7F;
 
   clearRxBuf();
 }
@@ -46,6 +111,7 @@ void clearTxBuf() {
 
 // Process one complete binary frame. Never interpret a partial frame.
 void processUartFrame(size_t len) {
+  recordUartFrame(false, serialRxBuf, len);
   byte sum = 0;
   for (size_t i = 1; i < len; ++i) sum += serialRxBuf[i];
   if (sum != 0) {
@@ -306,5 +372,6 @@ void sendMessage(byte msgType, byte agreementVersion, byte payloadLength, byte *
   serialTxBuf[10 + payloadLength + 1] = checksum(serialTxBuf, 10 + payloadLength + 1);
 
   Serial.write(serialTxBuf, 10 + payloadLength + 2);
+  recordUartFrame(true, serialTxBuf, 10 + payloadLength + 2);
   ++uartTxPackets;
 }
