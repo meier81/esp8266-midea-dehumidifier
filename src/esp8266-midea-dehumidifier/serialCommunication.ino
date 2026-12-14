@@ -4,13 +4,15 @@ unsigned long uartChecksumErrors = 0, uartCrcErrors = 0;
 unsigned long uartLengthErrors = 0, uartTimeouts = 0;
 unsigned long uartLastStatus = 0;
 bool uartStatusSeen = false;
+uint8_t uartMissedReplies = 0;
+static bool uartPollPending = false;
 static size_t uartRxLength = 0;
 static unsigned long uartLastByte = 0;
 static bool uartResetArmed = false;
 static unsigned long uartResetAt = 0;
 
 bool uartDeviceConnected() {
-  return uartStatusSeen && millis() - uartLastStatus < 30000UL;
+  return uartStatusSeen && uartMissedReplies < uart_missed_limit;
 }
 
 bool timerOnActive = false, timerOffActive = false;
@@ -19,13 +21,6 @@ static fanSpeed_t previousFan = medium;
 static bool previousFanKnown = false;
 static bool commandPending = false;
 static unsigned long commandAt = 0;
-static bool uartTest = false;
-static unsigned long uartTestAt = 0;
-bool uartTestActive() {
-  if (uartTest && millis() - uartTestAt >= 60000UL) uartTest = false;
-  return uartTest;
-}
-void startUartTest() { uartTest = true; uartTestAt = millis(); }
 float temperatureCurrent = 0;
 bool defrosting = false;
 byte tankWaterLevelRaw = 0;
@@ -134,7 +129,6 @@ void clearTxBuf() {
 
 // Process one complete binary frame. Never interpret a partial frame.
 void processUartFrame(size_t len) {
-  if (uartTestActive()) return;
   recordUartFrame(false, serialRxBuf, len);
   byte sum = 0;
   for (size_t i = 1; i < len; ++i) sum += serialRxBuf[i];
@@ -163,6 +157,8 @@ void processUartFrame(size_t len) {
     }
     uartLastStatus = millis();
     uartStatusSeen = true;
+    uartMissedReplies = 0;
+    if (serialRxBuf[9] == 0x03) uartPollPending = false;
     bool confirmation = serialRxBuf[9] == 0x02;
     parseState();
     if (confirmation) commandPending = false;
@@ -235,7 +231,7 @@ void writeHeader(byte msgType, byte agreementVersion, byte packetLength) {
 }
 
 void handleStateUpdateRequest(String requestedState, String mode, String fanSpeed, byte humiditySetpoint) {
-  if (!uartDeviceConnected() || uartTestActive()) return;
+  if (!uartDeviceConnected()) return;
   if (commandPending && millis() - commandAt < 2000UL) return;
   commandPending = false;
   dehumidifierState_t newState;
@@ -313,6 +309,9 @@ void updateAndSendNetworkStatus(boolean isConnected) {
 }
 
 void getStatus() {
+  if (uartPollPending && uartMissedReplies < 255) ++uartMissedReplies;
+  uartPollPending = true;
+  statusPollPreviousMillis = millis();
   sendMessage(0x03, 0x03, 21, getStatusCommand);
 }
 
