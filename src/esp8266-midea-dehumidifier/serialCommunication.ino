@@ -10,7 +10,7 @@ static bool uartResetArmed = false;
 static unsigned long uartResetAt = 0;
 
 bool uartDeviceConnected() {
-  return uartStatusSeen && millis() - uartLastStatus < 95000UL;
+  return uartStatusSeen && millis() - uartLastStatus < 30000UL;
 }
 
 byte networkStatus[20];
