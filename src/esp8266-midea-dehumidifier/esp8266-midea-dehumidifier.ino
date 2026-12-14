@@ -322,7 +322,6 @@ void publishState() {
   if (connected) {
     stateJson["temperatureCurrent"] = temperatureCurrent;
     stateJson["defrosting"] = defrosting;
-    stateJson["tankWaterLevelRaw"] = tankWaterLevelRaw;
     stateJson["tankWaterLevel"] = tankWaterLevelRaw <= 100 ? tankWaterLevelRaw : 100;
     stateJson["tankStatus"] = state.errorCode == 38 ? "fullOrMissing" : state.errorCode == 37 ? "missing" : "ok";
     stateJson["timerActive"] = timerOnActive || timerOffActive;
@@ -335,7 +334,6 @@ void publishState() {
   } else {
     stateJson["temperatureCurrent"] = nullptr;
     stateJson["defrosting"] = nullptr;
-    stateJson["tankWaterLevelRaw"] = nullptr;
     stateJson["tankWaterLevel"] = nullptr;
     stateJson["tankStatus"] = nullptr;
     stateJson["timerActive"] = nullptr;
