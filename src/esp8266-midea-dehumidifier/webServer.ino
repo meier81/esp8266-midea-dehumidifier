@@ -3,6 +3,12 @@ extern unsigned long uartRxPackets, uartTxPackets, uartChecksumErrors, uartCrcEr
 extern unsigned long uartLengthErrors, uartTimeouts, uartLastStatus;
 extern bool uartStatusSeen;
 bool uartDeviceConnected();
+extern float temperatureCurrent;
+extern bool defrosting;
+extern byte tankWaterLevelRaw;
+const char* errorDisplay(byte code);
+const char* errorText(byte code);
+String uartHistoryText(bool tx);
 String htmlEscape(const String &value) {
   String out;
   for (unsigned int i = 0; i < value.length(); i++) {
@@ -35,15 +41,16 @@ void setupWebServer() {
     String html;
     html.reserve(9500);
     html += F("<!DOCTYPE html><html lang=\"de\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Comfee / Midea</title><style>\n"
-      "*{box-sizing:border-box}body{font:16px system-ui,Arial,sans-serif;background:#eef2f6;color:#233044;max-width:680px;margin:20px auto;padding:0 12px}h1{font-size:25px;margin-bottom:4px}h2{font-size:19px;margin:0 0 15px}section,form{background:white;border-radius:12px;padding:18px;margin:14px 0}dl{margin:0}dl div{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px solid #eef2f6}dt{color:#536174}dd{margin:0;text-align:right;overflow-wrap:anywhere}.tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}.tile{background:#edf4fa;border-radius:8px;padding:12px}.tile strong{display:block;font-size:30px;color:#1768a5}input{width:100%;padding:10px;margin:5px 0 15px;border:1px solid #aab5c2;border-radius:6px;font:inherit}button{width:100%;padding:12px;border:0;border-radius:7px;background:#2563ab;color:white;font:inherit;cursor:pointer}.restart{background:#a65a17}.muted{color:#536174;font-size:13px}form.system{padding:0;margin:10px 0}.good{color:#18733b;font-weight:600}.bad{color:#b42318;font-weight:600}.inactive{color:#687586}\n"
+      "*{box-sizing:border-box}body{font:16px system-ui,Arial,sans-serif;background:#eef2f6;color:#233044;max-width:680px;margin:20px auto;padding:0 12px}h1{font-size:25px;margin-bottom:4px}h2{font-size:19px;margin:0 0 15px}section,form{background:white;border-radius:12px;padding:18px;margin:14px 0}dl{margin:0}dl div{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px solid #eef2f6}dt{color:#536174}dd{margin:0;text-align:right;overflow-wrap:anywhere}.tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}.tile{background:#edf4fa;border-radius:8px;padding:12px}.tile strong{display:block;font-size:30px;color:#1768a5}input{width:100%;padding:10px;margin:5px 0 15px;border:1px solid #aab5c2;border-radius:6px;font:inherit}button{width:100%;padding:12px;border:0;border-radius:7px;background:#2563ab;color:white;font:inherit;cursor:pointer}.restart{background:#a65a17}.muted{color:#536174;font-size:13px}form.system{padding:0;margin:10px 0}.good{color:#18733b;font-weight:600}.bad{color:#b42318;font-weight:600}.inactive{color:#687586}.warning{color:#a65a17;font-weight:600}\n"
       "</style></head><body><h1>Comfee / Midea Entfeuchter</h1><div class=\"muted\">");
     html += htmlEscape(identifier);
-    html += F("</div><section><h2>Gerätestatus</h2><div class=\"tiles\"><div class=\"tile\">Ist-Feuchte<strong id=\"humidity\">–</strong></div><div class=\"tile\">Soll-Feuchte<strong id=\"target\">–</strong></div></div><dl><div><dt>Betriebszustand</dt><dd id=\"power\">–</dd></div><div><dt>Betriebsmodus</dt><dd id=\"mode\">–</dd></div><div><dt>Lüfterstufe</dt><dd id=\"fan\">–</dd></div><div><dt>Fehlercode</dt><dd id=\"error\">–</dd></div></dl></section><section><h2>Systeminformationen</h2><dl><div><dt>Firmware</dt><dd>");
+    html += F("</div><section><h2>Gerätestatus</h2><div class=\"tiles\"><div class=\"tile\">Ist-Feuchte<strong id=\"humidity\">–</strong></div><div class=\"tile\">Soll-Feuchte<strong id=\"target\">–</strong></div></div><dl><div><dt>Betriebszustand</dt><dd id=\"power\">–</dd></div><div><dt>Betriebsmodus</dt><dd id=\"mode\">–</dd></div><div><dt>Lüfterstufe</dt><dd id=\"fan\">–</dd></div><div><dt>Temperatur (experimentell)</dt><dd id=\"temperature\">–</dd></div><div><dt>Abtauung (experimentell)</dt><dd id=\"defrost\">–</dd></div><div><dt>Behälterfüllstand (Rohwert)</dt><dd id=\"tank\">–</dd></div><div><dt>Fehlercode</dt><dd id=\"error\">–</dd></div></dl></section><section><h2>Systeminformationen</h2><dl><div><dt>Firmware</dt><dd>");
     html += FIRMWARE_VERSION;
     html += F("</dd></div><div><dt>MAC-Adresse</dt><dd>");
     html += WiFi.macAddress();
     html += F("</dd></div><div><dt>IP-Adresse</dt><dd id=\"ip\">–</dd></div><div><dt>WLAN</dt><dd id=\"ssid\">–</dd></div><div><dt>Signalstärke</dt><dd id=\"rssi\">–</dd></div><div><dt>MQTT</dt><dd id=\"mqtt\">–</dd></div><div><dt>Laufzeit</dt><dd id=\"uptime\">–</dd></div><div><dt>Freier Heap</dt><dd id=\"heap\">–</dd></div><div><dt>Freier OTA-Speicher</dt><dd id=\"ota\">–</dd></div></dl></section>");
     html += F("<section><h2>UART-Kommunikation (V1)</h2><dl><div><dt>Gerätekommunikation</dt><dd id=\"uart\">–</dd></div><div><dt>Letzte gültige Antwort</dt><dd id=\"uartAge\">–</dd></div><div><dt>Gesendete Pakete</dt><dd id=\"uartTx\">–</dd></div><div><dt>Empfangene Pakete</dt><dd id=\"uartRx\">–</dd></div><div><dt>Prüfsummenfehler</dt><dd id=\"uartSum\">–</dd></div><div><dt>CRC-Fehler</dt><dd id=\"uartCrc\">–</dd></div><div><dt>Längenfehler</dt><dd id=\"uartLen\">–</dd></div><div><dt>Empfangs-Timeouts</dt><dd id=\"uartTimeout\">–</dd></div></dl></section>");
+    html += F("<section><h2>UART-Rohdaten</h2><p><a href='/uart/rx'>Letzte 10 RX-Pakete</a></p><p><a href='/uart/tx'>Letzte 10 TX-Pakete</a></p></section>");
     html += F("<form method='POST' action='/save'><h2>MQTT-Konfiguration</h2>");
 
     html += F("<label>MQTT Server</label>");
@@ -71,7 +78,7 @@ void setupWebServer() {
     html += F("<form method='POST' class='system' action='/reconnect'><button>MQTT neu verbinden</button></form></section>");
     html += F("<p class=\"muted\" id=\"poll\">Status wird geladen …</p><script>\n"
       "function put(k,v){document.getElementById(k).textContent=v}\n"
-      "async function refresh(){try{const r=await fetch('/status',{cache:'no-store'});if(!r.ok)throw Error();const s=await r.json();['mode','fan','ip','ssid'].forEach(k=>put(k,s[k]));put('power',s.power);document.getElementById('power').className=s.power==='Ein'?'good':'inactive';put('mqtt',s.mqtt==='verbunden'?'Verbunden':'Getrennt');document.getElementById('mqtt').className=s.mqtt==='verbunden'?'good':'bad';put('error',s.error===0?'Kein Fehler':s.error);document.getElementById('error').className=s.error===0?'good':'bad';const u=s.uptime.split('T');put('uptime',u[0]+(u[0]==='1'?' Tag, ':' Tage, ')+u[1]);put('humidity',s.humidity+' %');put('target',s.target+' %');put('rssi',s.rssi+' dBm');['heap','ota'].forEach(k=>put(k,(s[k]/1024).toFixed(1)+' KiB ('+s[k]+' B)'));put('uart',s.uart?'Verbunden':'Keine gültige Antwort');document.getElementById('uart').className=s.uart?'good':'bad';put('uartAge',s.uartAge===null?'Noch keine':s.uartAge+' s');['uartTx','uartRx','uartSum','uartCrc','uartLen','uartTimeout'].forEach(k=>put(k,s[k]));if(!s.uart){['power','mode','fan','error','humidity','target'].forEach(k=>{put(k,'–');document.getElementById(k).className='inactive'})}put('poll','Automatische Aktualisierung alle 5 Sekunden');}catch(e){put('poll','Status nicht erreichbar – Werte möglicherweise veraltet');}finally{setTimeout(refresh,5000)}}refresh();\n"
+      "async function refresh(){try{const r=await fetch('/status',{cache:'no-store'});if(!r.ok)throw Error();const s=await r.json();['mode','fan','ip','ssid'].forEach(k=>put(k,s[k]));put('power',s.power);document.getElementById('power').className=s.power==='Ein'?'good':'inactive';put('mqtt',s.mqtt==='verbunden'?'Verbunden':'Getrennt');document.getElementById('mqtt').className=s.mqtt==='verbunden'?'good':'bad';put('error',s.error+' '+(s.errorDisplay||'')+' – '+s.errorText);put('temperature',s.temperature===null?'–':s.temperature.toFixed(1)+' °C');put('defrost',s.defrost===null?'–':s.defrost?'Aktiv':'Nicht aktiv');put('tank',s.tank===null?'–':s.tank);document.getElementById('error').className=s.error===0?'good':(s.error===37||s.error===38)?'warning':'bad';const u=s.uptime.split('T');put('uptime',u[0]+(u[0]==='1'?' Tag, ':' Tage, ')+u[1]);put('humidity',s.humidity+' %');put('target',s.target+' %');put('rssi',s.rssi+' dBm');['heap','ota'].forEach(k=>put(k,(s[k]/1024).toFixed(1)+' KiB ('+s[k]+' B)'));put('uart',s.uart?'Verbunden':'Keine gültige Antwort');document.getElementById('uart').className=s.uart?'good':'bad';put('uartAge',s.uartAge===null?'Noch keine':s.uartAge+' s');['uartTx','uartRx','uartSum','uartCrc','uartLen','uartTimeout'].forEach(k=>put(k,s[k]));if(!s.uart){['power','mode','fan','error','humidity','target'].forEach(k=>{put(k,'–');document.getElementById(k).className='inactive'})}put('poll','Automatische Aktualisierung alle 5 Sekunden');}catch(e){put('poll','Status nicht erreichbar – Werte möglicherweise veraltet');}finally{setTimeout(refresh,5000)}}refresh();\n"
       "</script></body></html>");
 
 
@@ -79,7 +86,7 @@ void setupWebServer() {
   });
 
   webServer.on("/status", HTTP_GET, []() {
-    DynamicJsonDocument doc(1280);
+    DynamicJsonDocument doc(1536);
     doc["power"] = state.powerOn ? "Ein" : "Aus";
     doc["humidity"] = state.currentHumidity;
     doc["target"] = state.humiditySetpoint;
@@ -94,6 +101,19 @@ void setupWebServer() {
     doc["ip"] = WiFi.localIP().toString();
     doc["ssid"] = WiFi.SSID();
     doc["uart"] = uartDeviceConnected();
+    if (uartDeviceConnected()) {
+      doc["temperature"] = temperatureCurrent;
+      doc["defrost"] = defrosting;
+      doc["tank"] = tankWaterLevelRaw;
+      doc["errorDisplay"] = errorDisplay(state.errorCode);
+      doc["errorText"] = errorText(state.errorCode);
+    } else {
+      doc["temperature"] = nullptr;
+      doc["defrost"] = nullptr;
+      doc["tank"] = nullptr;
+      doc["errorDisplay"] = nullptr;
+      doc["errorText"] = nullptr;
+    }
     if (uartStatusSeen) doc["uartAge"] = (millis() - uartLastStatus) / 1000UL;
     else doc["uartAge"] = nullptr;
     doc["uartTx"] = uartTxPackets;
@@ -106,6 +126,14 @@ void setupWebServer() {
     serializeJson(doc, body);
     webServer.sendHeader("Cache-Control", "no-store");
     webServer.send(200, "application/json", body);
+  });
+  webServer.on("/uart/rx", HTTP_GET, []() {
+    webServer.sendHeader("Cache-Control", "no-store");
+    webServer.send(200, "text/plain; charset=utf-8", uartHistoryText(false));
+  });
+  webServer.on("/uart/tx", HTTP_GET, []() {
+    webServer.sendHeader("Cache-Control", "no-store");
+    webServer.send(200, "text/plain; charset=utf-8", uartHistoryText(true));
   });
   webServer.on("/save", HTTP_POST, []() {
     if (!webServer.hasArg("mqtt_server")) {
