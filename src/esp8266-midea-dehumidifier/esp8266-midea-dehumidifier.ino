@@ -11,6 +11,15 @@
 #include <FS.h>
 
 dehumidifierState_t state;
+extern float temperatureCurrent;
+extern bool defrosting;
+extern byte tankWaterLevelRaw;
+bool uartDeviceConnected();
+const char* errorDisplay(byte code);
+const char* errorText(byte code);
+bool uartPublished = false;
+bool uartPublishedConnected = false;
+unsigned long uartPublishAttempt = 0;
 
 byte serialRxBuf[255];
 byte serialTxBuf[255];
@@ -147,6 +156,10 @@ void loop() {
   ArduinoOTA.handle();
   handleUart();
   mqttClient.loop();
+  if (mqttClient.connected() && (!uartPublished || uartPublishedConnected != uartDeviceConnected()) && millis() - uartPublishAttempt >= 1000UL) {
+    uartPublishAttempt = millis();
+    publishState();
+  }
 
   if (statusPollInterval <= (millis() - statusPollPreviousMillis)) {
     statusPollPreviousMillis = millis();
@@ -252,6 +265,7 @@ void mqttReconnect() {
     updateAndSendNetworkStatus(true);
     getStatus();
     publishAutoConfig();
+    uartPublished = false;
 
     // Subscribe only after polling the current appliance status.
     mqttClient.subscribe(MQTT_TOPIC_COMMAND);
@@ -284,8 +298,8 @@ String getUptimeString(unsigned long uptimeSec) {
 }
 
 void publishState() {
-  DynamicJsonDocument stateJson(1024);
-  char payload[768];
+  DynamicJsonDocument stateJson(1536);
+  char payload[1024];
 
   unsigned long uptimeSec = uptimeSeconds();
 
@@ -293,6 +307,21 @@ void publishState() {
   stateJson["humiditySetpoint"] = state.humiditySetpoint;
   stateJson["humidityCurrent"] = state.currentHumidity;
   stateJson["errorCode"] = state.errorCode;
+  bool connected = uartDeviceConnected();
+  stateJson["uartConnected"] = connected;
+  if (connected) {
+    stateJson["temperatureCurrent"] = temperatureCurrent;
+    stateJson["defrosting"] = defrosting;
+    stateJson["tankWaterLevelRaw"] = tankWaterLevelRaw;
+    stateJson["errorDisplay"] = errorDisplay(state.errorCode);
+    stateJson["errorText"] = errorText(state.errorCode);
+  } else {
+    stateJson["temperatureCurrent"] = nullptr;
+    stateJson["defrosting"] = nullptr;
+    stateJson["tankWaterLevelRaw"] = nullptr;
+    stateJson["errorDisplay"] = nullptr;
+    stateJson["errorText"] = nullptr;
+  }
 
   switch (state.fanSpeed) {
     case low:
@@ -335,7 +364,10 @@ void publishState() {
   stateJson["Uptime"] = getUptimeString(uptimeSec);
 
   serializeJson(stateJson, payload, sizeof(payload));
-  mqttClient.publish(MQTT_TOPIC_STATE, payload, true);
+  if (mqttClient.publish(MQTT_TOPIC_STATE, payload, true)) {
+    uartPublished = true;
+    uartPublishedConnected = connected;
+  }
 }
 
 void mqttCallback(char* topic, byte* payload, unsigned int length) {
