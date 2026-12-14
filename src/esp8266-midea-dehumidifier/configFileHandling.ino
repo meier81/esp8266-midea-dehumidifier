@@ -8,6 +8,8 @@ bool saveConfig() {
   json["password"] = password;
   json["mqtt_publish_interval"] = mqtt_publish_interval;
   json["mqtt_publish_changes"] = mqtt_publish_changes;
+  json["uart_poll_interval"] = uart_poll_interval;
+  json["uart_missed_limit"] = uart_missed_limit;
 
   File configFile = SPIFFS.open("/config.tmp", "w");
   if (!configFile) {
@@ -64,6 +66,10 @@ void loadConfig() {
     if (error) return;
   }
 
+  unsigned long poll = json["uart_poll_interval"] | 5UL;
+  unsigned long missed = json["uart_missed_limit"] | 6UL;
+  uart_poll_interval = poll >= 1 && poll <= 60 ? poll : 5;
+  uart_missed_limit = missed >= 2 && missed <= 20 ? missed : 6;
   unsigned long interval = json["mqtt_publish_interval"] | 60UL;
   mqtt_publish_interval = interval >= 5 && interval <= 3600 ? interval : 60;
   mqtt_publish_changes = json["mqtt_publish_changes"] | true;
