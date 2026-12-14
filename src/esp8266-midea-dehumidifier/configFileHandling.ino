@@ -1,11 +1,13 @@
 const char* configSaveError = "";
 bool saveConfig() {
   configSaveError = "Temporäre Datei konnte nicht geöffnet werden";
-  DynamicJsonDocument json(512);
+  DynamicJsonDocument json(768);
   json["mqtt_server"] = mqtt_server;
   json["username"] = username;
   json["mqtt_port"] = mqtt_port;
   json["password"] = password;
+  json["mqtt_publish_interval"] = mqtt_publish_interval;
+  json["mqtt_publish_changes"] = mqtt_publish_changes;
 
   File configFile = SPIFFS.open("/config.tmp", "w");
   if (!configFile) {
@@ -49,7 +51,7 @@ void loadConfig() {
     return;
   }
 
-  DynamicJsonDocument json(512);
+  DynamicJsonDocument json(768);
   DeserializationError error = deserializeJson(json, configFile);
   configFile.close();
 
@@ -62,6 +64,9 @@ void loadConfig() {
     if (error) return;
   }
 
+  unsigned long interval = json["mqtt_publish_interval"] | 60UL;
+  mqtt_publish_interval = interval >= 5 && interval <= 3600 ? interval : 60;
+  mqtt_publish_changes = json["mqtt_publish_changes"] | true;
   unsigned long savedPort = json["mqtt_port"] | 1883UL;
   mqtt_port = (savedPort > 0 && savedPort <= 65535) ? savedPort : 1883;
 
