@@ -230,9 +230,9 @@ void writeHeader(byte msgType, byte agreementVersion, byte packetLength) {
   currentHeader[9] = msgType;
 }
 
-void handleStateUpdateRequest(String requestedState, String mode, String fanSpeed, byte humiditySetpoint) {
-  if (!uartDeviceConnected()) return;
-  if (commandPending && millis() - commandAt < 2000UL) return;
+int handleStateUpdateRequest(String requestedState, String mode, String fanSpeed, byte humiditySetpoint) {
+  if (!uartDeviceConnected()) return 503;
+  if (commandPending && millis() - commandAt < 2000UL) return 409;
   commandPending = false;
   dehumidifierState_t newState;
 
@@ -286,7 +286,9 @@ void handleStateUpdateRequest(String requestedState, String mode, String fanSpee
 
     commandPending = true;
     commandAt = millis();
+    return 202;
   }
+  return 200;
 }
 
 void sendSetStatus() {
