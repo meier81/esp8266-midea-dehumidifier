@@ -21,6 +21,7 @@ static fanSpeed_t previousFan = medium;
 static bool previousFanKnown = false;
 static bool commandPending = false;
 static unsigned long commandAt = 0;
+bool deviceCommandBusy() { return commandPending && millis() - commandAt < 2000UL; }
 float temperatureCurrent = 0;
 bool defrosting = false;
 byte tankWaterLevelRaw = 0;
