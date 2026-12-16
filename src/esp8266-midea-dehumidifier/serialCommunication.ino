@@ -292,6 +292,23 @@ int handleStateUpdateRequest(String requestedState, String mode, String fanSpeed
   return 200;
 }
 
+// Experimental V1 timer write: explicit apply bit, zero disables timer.
+// Do not rewrite an independently active opposite timer until verified on hardware.
+int handleTimerUpdateRequest(bool onTimer, int minutes) {
+  if (minutes != 0 && (minutes < 30 || minutes > 1440 || minutes % 30 != 0)) return 400;
+  if (!uartDeviceConnected()) return 503;
+  if (deviceCommandBusy()) return 409;
+  if (minutes == 0 && !(onTimer ? timerOnActive : timerOffActive)) return 200;
+  if (onTimer ? timerOffActive : timerOnActive) return 409;
+  updateSetStatus(state.powerOn, state.mode, state.fanSpeed, state.humiditySetpoint);
+  setStatusCommand[3] |= 0x80;
+  setStatusCommand[onTimer ? 4 : 5] = minutes == 0 ? 0 : (byte)(0x80 | (minutes / 15 - 1));
+  sendSetStatus();
+  commandPending = true;
+  commandAt = millis();
+  return 202;
+}
+
 void sendSetStatus() {
   sendMessage(0x02, 0x03, 25, setStatusCommand);
 }
