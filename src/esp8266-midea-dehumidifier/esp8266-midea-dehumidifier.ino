@@ -1,3 +1,4 @@
+int handleTimerUpdateRequest(bool onTimer, int minutes);
 #include "types.h"
 #include "wifi.h"
 
@@ -396,6 +397,17 @@ void mqttCallback(char* topic, byte* payload, unsigned int length) {
     DeserializationError err = deserializeJson(commandJson, payload, length);
 
     if (!err) {
+      bool onTimer = commandJson.containsKey("timerOnMinutes");
+      bool offTimer = commandJson.containsKey("timerOffMinutes");
+      if (onTimer || offTimer) {
+        // Timer writes are deliberately separate from ordinary device commands.
+        if (onTimer && offTimer) return;
+        if (commandJson.as<JsonObject>().size() != 1) return;
+        JsonVariant value = commandJson[onTimer ? "timerOnMinutes" : "timerOffMinutes"];
+        if (!value.is<int>()) return;
+        handleTimerUpdateRequest(onTimer, value.as<int>());
+        return;
+      }
       handleStateUpdateRequest(
         commandJson["state"].as<String>(),
         commandJson["mode"].as<String>(),
