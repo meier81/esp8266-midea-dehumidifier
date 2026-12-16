@@ -44,7 +44,7 @@ extern bool uartStatusSeen;
 
 char identifier[24];
 #define FIRMWARE_PREFIX "comfee"
-#define FIRMWARE_VERSION "2026.12.0-dev3"
+#define FIRMWARE_VERSION "2026.12.0-dev4"
 int handleStateUpdateRequest(String requestedState, String mode, String fanSpeed, byte humiditySetpoint);
 
 #define AVAILABILITY_ONLINE "Online"
