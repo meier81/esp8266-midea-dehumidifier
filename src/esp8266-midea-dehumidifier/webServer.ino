@@ -1,5 +1,6 @@
 extern const char* configSaveError;
 extern uint32_t minimumFreeHeap;
+extern const char* commandSource;
 extern String systemResetReason;
 void sendSystemLog();
 void clearSystemLog();
@@ -114,6 +115,7 @@ void setupWebServer() {
   webServer.on("/log/data", HTTP_GET, [](){ sendSystemLog(); });
   webServer.on("/log/clear", HTTP_POST, [](){ clearSystemLog(); webServer.send(200,"text/plain","OK"); });
   webServer.on("/control", HTTP_POST, []() {
+    commandSource = "WEB";
     String key, value, power, mode, fan;
     unsigned int count=0;
     const char* keys[]={"state","mode","fanSpeed","humiditySetpoint","timerOnMinutes","timerOffMinutes"};
