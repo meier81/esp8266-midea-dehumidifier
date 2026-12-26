@@ -24,6 +24,7 @@ static dehumidifierState_t publishedState;
 static bool publishedDefrost = false;
 static byte publishedTank = 0;
 static bool publishedTimerOn = false, publishedTimerOff = false;
+static uint16_t publishedTimerOnMinutes = 0, publishedTimerOffMinutes = 0;
 unsigned long lastStatePublish = 0;
 bool uartPublished = false;
 bool uartPublishedConnected = false;
@@ -168,7 +169,8 @@ void loop() {
   bool connected = uartDeviceConnected();
   bool critical = connected && (state.errorCode != publishedState.errorCode || defrosting != publishedDefrost || tankWaterLevelRaw != publishedTank);
   bool changed = connected && (state.powerOn != publishedState.powerOn || state.mode != publishedState.mode || state.fanSpeed != publishedState.fanSpeed || state.humiditySetpoint != publishedState.humiditySetpoint || timerOnActive != publishedTimerOn || timerOffActive != publishedTimerOff);
-  if (mqttClient.connected() && (!uartPublished || uartPublishedConnected != connected || critical || (mqtt_publish_changes && changed) || millis() - lastStatePublish >= mqtt_publish_interval * 1000UL) && millis() - uartPublishAttempt >= 1000UL) {
+  bool timerChanged = connected && (timerOnActive != publishedTimerOn || timerOffActive != publishedTimerOff || timerOnMinutes != publishedTimerOnMinutes || timerOffMinutes != publishedTimerOffMinutes);
+  if (mqttClient.connected() && (!uartPublished || uartPublishedConnected != connected || critical || timerChanged || (mqtt_publish_changes && changed) || millis() - lastStatePublish >= mqtt_publish_interval * 1000UL) && millis() - uartPublishAttempt >= 1000UL) {
     uartPublishAttempt = millis();
     publishState();
   }
@@ -387,6 +389,8 @@ void publishState() {
     publishedTank = tankWaterLevelRaw;
     publishedTimerOn = timerOnActive;
     publishedTimerOff = timerOffActive;
+    publishedTimerOnMinutes = timerOnMinutes;
+    publishedTimerOffMinutes = timerOffMinutes;
   }
 }
 
