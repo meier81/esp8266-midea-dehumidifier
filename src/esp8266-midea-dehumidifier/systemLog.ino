@@ -63,11 +63,24 @@ void monitorDiagnostics() {
   }
   if (u) {
     if (seen) {
-      if (timerOn != timerOnActive || timerOff != timerOffActive ||
-          timerOnMinutes > onMinutes || timerOffMinutes > offMinutes) {
+      for (uint8_t i=0; i<2; ++i) {
+        bool oldActive = i==0 ? timerOn : timerOff;
+        bool active = i==0 ? timerOnActive : timerOffActive;
+        uint16_t oldMinutes = i==0 ? onMinutes : offMinutes;
+        uint16_t minutes = i==0 ? timerOnMinutes : timerOffMinutes;
+        const char* name = i==0 ? "Ein" : "Aus";
         char message[76];
-        snprintf(message, sizeof(message), "INFO [Timer] Ein: %u min, Aus: %u min", (unsigned)timerOnMinutes, (unsigned)timerOffMinutes);
-        logEvent(message);
+        if (!oldActive && active) {
+          snprintf(message,sizeof(message),"INFO [Timer] %s-Timer aktiv: %u min",name,(unsigned)minutes);
+          logEvent(message);
+        } else if (oldActive && !active) {
+          bool possibleExpiry = oldMinutes <= 15 && power != state.powerOn && state.powerOn == (i==0);
+          snprintf(message,sizeof(message),"INFO [Timer] %s-Timer %s",name,possibleExpiry?"vermutlich abgelaufen":"deaktiviert");
+          logEvent(message);
+        } else if (active && minutes > oldMinutes) {
+          snprintf(message,sizeof(message),"INFO [Timer] %s-Timer erhöht: %u min",name,(unsigned)minutes);
+          logEvent(message);
+        }
       }
       if (power != state.powerOn) logEvent(state.powerOn ? "INFO [Gerät] Eingeschaltet" : "INFO [Gerät] Ausgeschaltet");
     }
