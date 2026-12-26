@@ -299,6 +299,7 @@ int handleTimerUpdateRequest(bool onTimer, int minutes) {
   if (!uartDeviceConnected()) return 503;
   if (deviceCommandBusy()) return 409;
   if (minutes == 0 && !(onTimer ? timerOnActive : timerOffActive)) return 200;
+  if (minutes != 0 && onTimer == state.powerOn) return 422;
   if (onTimer ? timerOffActive : timerOnActive) return 409;
   updateSetStatus(state.powerOn, state.mode, state.fanSpeed, state.humiditySetpoint);
   setStatusCommand[3] |= 0x80;
