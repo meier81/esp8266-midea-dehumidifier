@@ -33,7 +33,7 @@ void sendSystemLog() {
   char line[112];
   for (uint8_t i = 0; i < systemLogCount; ++i) {
     const SystemLogEntry &entry = systemLogEntries[(systemLogNext + 50 - systemLogCount + i) % 50];
-    snprintf(line, sizeof(line), "%lu s  %s\n", (unsigned long)entry.seconds, entry.message);
+    snprintf(line, sizeof(line), "%02lu:%02lu:%02lu  %s\n", (unsigned long)(entry.seconds / 3600UL), (unsigned long)(entry.seconds / 60UL % 60UL), (unsigned long)(entry.seconds % 60UL), entry.message);
     webServer.sendContent(line);
   }
   webServer.sendContent("");
@@ -58,7 +58,7 @@ void monitorDiagnostics() {
     mqtt = m;
   }
   if (u != uart) {
-    logEvent(u ? "INFO [UART] Geraet verbunden" : "WARN [UART] Kommunikation ausgefallen");
+    logEvent(u ? "INFO [UART] Gerät verbunden" : "WARN [UART] Kommunikation ausgefallen");
     uart = u;
   }
   if (u) {
@@ -69,7 +69,7 @@ void monitorDiagnostics() {
         snprintf(message, sizeof(message), "INFO [Timer] Ein: %u min, Aus: %u min", (unsigned)timerOnMinutes, (unsigned)timerOffMinutes);
         logEvent(message);
       }
-      if (power != state.powerOn) logEvent(state.powerOn ? "INFO [Geraet] Eingeschaltet" : "INFO [Geraet] Ausgeschaltet");
+      if (power != state.powerOn) logEvent(state.powerOn ? "INFO [Gerät] Eingeschaltet" : "INFO [Gerät] Ausgeschaltet");
     }
     seen = true;
     power = state.powerOn;
