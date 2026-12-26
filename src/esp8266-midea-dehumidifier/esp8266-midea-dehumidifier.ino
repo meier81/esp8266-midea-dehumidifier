@@ -48,6 +48,7 @@ char identifier[24];
 #define FIRMWARE_PREFIX "comfee"
 #define FIRMWARE_VERSION "2026.12.0-dev5"
 extern uint32_t minimumFreeHeap;
+extern const char* commandSource;
 extern String systemResetReason;
 void logEvent(const char* message);
 void sampleHeap();
@@ -423,6 +424,7 @@ void mqttCallback(char* topic, byte* payload, unsigned int length) {
     DeserializationError err = deserializeJson(commandJson, payload, length);
 
     if (!err) {
+      commandSource = "MQTT";
       bool onTimer = commandJson.containsKey("timerOnMinutes");
       bool offTimer = commandJson.containsKey("timerOffMinutes");
       if (onTimer || offTimer) {
