@@ -1,4 +1,10 @@
 const char* configSaveError = "";
+bool logConfigFailure() {
+  char msg[76];
+  snprintf(msg,sizeof(msg),"ERROR [Konfiguration] %s",configSaveError);
+  logEvent(msg);
+  return false;
+}
 bool saveConfig() {
   configSaveError = "Temporäre Datei konnte nicht geöffnet werden";
   DynamicJsonDocument json(768);
@@ -13,7 +19,7 @@ bool saveConfig() {
 
   File configFile = SPIFFS.open("/config.tmp", "w");
   if (!configFile) {
-    return false;
+    return logConfigFailure();
   }
 
   size_t written = serializeJson(json, configFile);
@@ -21,25 +27,26 @@ bool saveConfig() {
   if (written != measureJson(json)) {
     configSaveError = "Temporäre Datei unvollständig";
     SPIFFS.remove("/config.tmp");
-    return false;
+    return logConfigFailure();
   }
   if (SPIFFS.exists("/config.json")) {
     if (SPIFFS.exists("/config.bak") && !SPIFFS.remove("/config.bak")) {
       configSaveError = "Alte Sicherung konnte nicht entfernt werden";
-      return false;
+      return logConfigFailure();
     }
     if (!SPIFFS.rename("/config.json", "/config.bak")) {
       configSaveError = "Konfiguration konnte nicht gesichert werden";
-      return false;
+      return logConfigFailure();
     }
   }
   if (!SPIFFS.rename("/config.tmp", "/config.json")) {
     configSaveError = "Neue Konfiguration konnte nicht übernommen werden";
     if (SPIFFS.exists("/config.bak") && !SPIFFS.rename("/config.bak", "/config.json"))
       configSaveError = "Übernahme fehlgeschlagen; Sicherung bleibt erhalten";
-    return false;
+    return logConfigFailure();
   }
   configSaveError = "";
+  logEvent("INFO [Konfiguration] Einstellungen gespeichert");
   return true;
 }
 
