@@ -46,7 +46,12 @@ extern bool uartStatusSeen;
 
 char identifier[24];
 #define FIRMWARE_PREFIX "comfee"
-#define FIRMWARE_VERSION "2026.12.0-dev4"
+#define FIRMWARE_VERSION "2026.12.0-dev5"
+extern uint32_t minimumFreeHeap;
+extern String systemResetReason;
+void logEvent(const char* message);
+void sampleHeap();
+void monitorDiagnostics();
 int handleStateUpdateRequest(String requestedState, String mode, String fanSpeed, byte humiditySetpoint);
 
 #define AVAILABILITY_ONLINE "Online"
@@ -79,6 +84,10 @@ void saveConfigCallback () {
 
 void setup() {
   Serial.begin(9600);
+  systemResetReason = ESP.getResetReason();
+  logEvent("INFO [System] Firmware " FIRMWARE_VERSION " gestartet");
+  logEvent((String("INFO [System] Reset: ") + systemResetReason).c_str());
+  sampleHeap();
 
   //Initializing with defaults until we have a status update
   state.powerOn = false;
@@ -107,6 +116,7 @@ void setup() {
   loadConfig();
 
   setupWifi();
+  monitorDiagnostics();
   setupWebServer();
   setupOTA();
 
@@ -124,6 +134,9 @@ void setupOTA() {
   // Schutz vor versehentlichem OTA-Flashen
   ArduinoOTA.setPassword(identifier);
 
+  ArduinoOTA.onStart([](){ logEvent("INFO [OTA] Update gestartet"); });
+  ArduinoOTA.onEnd([](){ logEvent("INFO [OTA] Update abgeschlossen"); });
+  ArduinoOTA.onError([](ota_error_t error){ char msg[64]; snprintf(msg,sizeof(msg),"ERROR [OTA] Fehler %u",(unsigned)error); logEvent(msg); });
   ArduinoOTA.begin();
 }
 
@@ -140,6 +153,7 @@ unsigned long uptimeSeconds() {
 }
 
 void requestRestart() {
+  logEvent("INFO [System] Neustart angefordert");
   restartRequested = true;
   restartAt = millis();
 }
@@ -155,6 +169,7 @@ void loop() {
   }
   if (mqttReconnectRequested && !restartRequested) {
     mqttReconnectRequested = false;
+    logEvent("INFO [MQTT] Manuelle Wiederverbindung");
     if (mqttClient.connected()) {
       mqttClient.publish(MQTT_TOPIC_AVAILABILITY, AVAILABILITY_OFFLINE, true);
       mqttClient.disconnect();
@@ -166,6 +181,7 @@ void loop() {
   ArduinoOTA.handle();
   handleUart();
   mqttClient.loop();
+  monitorDiagnostics();
   bool connected = uartDeviceConnected();
   bool critical = connected && (state.errorCode != publishedState.errorCode || defrosting != publishedDefrost || tankWaterLevelRaw != publishedTank);
   bool changed = connected && (state.powerOn != publishedState.powerOn || state.mode != publishedState.mode || state.fanSpeed != publishedState.fanSpeed || state.humiditySetpoint != publishedState.humiditySetpoint || timerOnActive != publishedTimerOn || timerOffActive != publishedTimerOff);
@@ -282,6 +298,8 @@ void mqttReconnect() {
 
     // Subscribe only after polling the current appliance status.
     mqttClient.subscribe(MQTT_TOPIC_COMMAND);
+  } else {
+    char msg[64]; snprintf(msg,sizeof(msg),"WARN [MQTT] Verbindungsfehler %d",mqttClient.state()); logEvent(msg);
   }
 }
 
@@ -375,6 +393,10 @@ void publishState() {
   stateJson["Wifi_RSSI"] = WiFi.RSSI();
   stateJson["Wifi_SSId"] = WiFi.SSID();
   stateJson["Version"] = FIRMWARE_VERSION;
+  sampleHeap();
+  stateJson["HeapFree"] = ESP.getFreeHeap();
+  stateJson["HeapMin"] = minimumFreeHeap;
+  stateJson["ResetReason"] = systemResetReason;
   stateJson["UptimeSec"] = uptimeSec;
   stateJson["Uptime"] = getUptimeString(uptimeSec);
 
