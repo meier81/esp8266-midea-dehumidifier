@@ -21,6 +21,13 @@ static fanSpeed_t previousFan = medium;
 static bool previousFanKnown = false;
 static bool commandPending = false;
 static unsigned long commandAt = 0;
+const char* commandSource = "MQTT";
+void checkCommandTimeout() {
+  if (commandPending && millis() - commandAt >= 2000UL) {
+    logEvent("ERROR [UART] Keine Steuerbefehl-Antwort innerhalb 2 s");
+    commandPending = false;
+  }
+}
 bool deviceCommandBusy() { return commandPending && millis() - commandAt < 2000UL; }
 float temperatureCurrent = 0;
 bool defrosting = false;
@@ -134,7 +141,7 @@ void processUartFrame(size_t len) {
   byte sum = 0;
   for (size_t i = 1; i < len; ++i) sum += serialRxBuf[i];
   if (sum != 0) {
-    ++uartChecksumErrors;
+    ++uartChecksumErrors; logEvent("WARN [UART] Prüfsummenfehler");
     uartResetArmed = false;
     return;
   }
@@ -149,11 +156,11 @@ void processUartFrame(size_t len) {
     uartResetArmed = false;
     // Error code at byte 31 must precede CRC and checksum.
     if (len < 34) {
-      ++uartLengthErrors;
+      ++uartLengthErrors; logEvent("WARN [UART] Ungültige Paketlänge");
       return;
     }
     if (crc8(serialRxBuf + 10, len - 12) != serialRxBuf[len - 2]) {
-      ++uartCrcErrors;
+      ++uartCrcErrors; logEvent("WARN [UART] CRC-Fehler");
       return;
     }
     uartLastStatus = millis();
@@ -162,7 +169,10 @@ void processUartFrame(size_t len) {
     if (serialRxBuf[9] == 0x03) uartPollPending = false;
     bool confirmation = serialRxBuf[9] == 0x02;
     parseState();
-    if (confirmation) commandPending = false;
+    if (confirmation && commandPending) {
+      logEvent("INFO [UART] Steuerbefehl-Antwort empfangen");
+      commandPending = false;
+    }
     return;
   }
 
@@ -184,12 +194,13 @@ void processUartFrame(size_t len) {
 }
 
 void handleUart() {
+  checkCommandTimeout();
   // At 9600 baud a maximum-size frame takes about 267 ms on the wire.
   // Timeout applies to inactivity, not total frame duration.
   if (uartRxLength && !Serial.available() && millis() - uartLastByte > 350UL) {
     uartRxLength = 0;
     uartResetArmed = false;
-    ++uartTimeouts;
+    ++uartTimeouts; logEvent("WARN [UART] Empfangs-Timeout");
   }
   // Limit work per loop so MQTT, OTA and HTTP remain responsive.
   for (unsigned int count = 0; count < 256 && Serial.available(); ++count) {
@@ -203,7 +214,7 @@ void handleUart() {
     if (uartRxLength == 2) {
       size_t expected = (size_t)serialRxBuf[1] + 1;
       if (expected < 11 || expected > sizeof(serialRxBuf)) {
-        ++uartLengthErrors;
+        ++uartLengthErrors; logEvent("WARN [UART] Ungültige Paketlänge");
         uartResetArmed = false;
         uartRxLength = incoming == 0xAA ? 1 : 0;
         if (uartRxLength) serialRxBuf[0] = 0xAA;
@@ -232,6 +243,7 @@ void writeHeader(byte msgType, byte agreementVersion, byte packetLength) {
 }
 
 int handleStateUpdateRequest(String requestedState, String mode, String fanSpeed, byte humiditySetpoint) {
+  checkCommandTimeout();
   if (!uartDeviceConnected()) return 503;
   if (commandPending && millis() - commandAt < 2000UL) return 409;
   commandPending = false;
@@ -284,6 +296,11 @@ int handleStateUpdateRequest(String requestedState, String mode, String fanSpeed
       newState.humiditySetpoint
     );
     sendSetStatus();
+    char msg[76];
+    if (newState.powerOn != state.powerOn) { snprintf(msg,sizeof(msg),"INFO [%s] Betriebszustand: %s",commandSource,newState.powerOn?"Ein":"Aus"); logEvent(msg); }
+    if (newState.mode != state.mode) { snprintf(msg,sizeof(msg),"INFO [%s] Modus: %s",commandSource,newState.mode==setpoint?"Sollwert":newState.mode==continuous?"Dauerbetrieb":newState.mode==smart?"Automatik":"Wäschetrocknung"); logEvent(msg); }
+    if (newState.fanSpeed != state.fanSpeed) { snprintf(msg,sizeof(msg),"INFO [%s] Lüfter: %s",commandSource,newState.fanSpeed==low?"Niedrig":newState.fanSpeed==medium?"Mittel":"Hoch"); logEvent(msg); }
+    if (newState.humiditySetpoint != state.humiditySetpoint) { snprintf(msg,sizeof(msg),"INFO [%s] Soll-Feuchte: %u %%",commandSource,(unsigned)newState.humiditySetpoint); logEvent(msg); }
 
     commandPending = true;
     commandAt = millis();
@@ -295,6 +312,7 @@ int handleStateUpdateRequest(String requestedState, String mode, String fanSpeed
 // Experimental V1 timer write: explicit apply bit, zero disables timer.
 // Do not rewrite an independently active opposite timer until verified on hardware.
 int handleTimerUpdateRequest(bool onTimer, int minutes) {
+  checkCommandTimeout();
   if (minutes != 0 && (minutes < 30 || minutes > 1440 || minutes % 30 != 0)) return 400;
   if (!uartDeviceConnected()) return 503;
   if (deviceCommandBusy()) return 409;
@@ -305,6 +323,9 @@ int handleTimerUpdateRequest(bool onTimer, int minutes) {
   setStatusCommand[3] |= 0x80;
   setStatusCommand[onTimer ? 4 : 5] = minutes == 0 ? 0 : (byte)(0x80 | (minutes / 15 - 1));
   sendSetStatus();
+  char msg[76];
+  snprintf(msg,sizeof(msg),"INFO [%s] %s-Timer %s: %d min",commandSource,onTimer?"Ein":"Aus",minutes==0?"deaktivieren":(onTimer?timerOnActive:timerOffActive)?"ändern":"starten",minutes);
+  logEvent(msg);
   commandPending = true;
   commandAt = millis();
   return 202;
@@ -330,7 +351,12 @@ void updateAndSendNetworkStatus(boolean isConnected) {
 }
 
 void getStatus() {
-  if (uartPollPending && uartMissedReplies < 255) ++uartMissedReplies;
+  if (uartPollPending) {
+    if (uartMissedReplies < 255) ++uartMissedReplies;
+    char msg[76];
+    snprintf(msg,sizeof(msg),"WARN [UART] Statusantwort fehlt (%u in Folge)",(unsigned)uartMissedReplies);
+    logEvent(msg);
+  }
   uartPollPending = true;
   statusPollPreviousMillis = millis();
   sendMessage(0x03, 0x03, 21, getStatusCommand);
